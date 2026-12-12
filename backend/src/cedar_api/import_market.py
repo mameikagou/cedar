@@ -1,21 +1,21 @@
 """Separate lake → product database importer; never invoked by an HTTP request."""
 
 import argparse
-import hashlib
 import logging
-import os
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
 
 import psycopg
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
 from pydantic import ValidationError
 
+from cedar_api import lake_reader
 from cedar_api.config import database_url, runtime_value
+from cedar_api.lake_reader import LakeObject as LakeObject
+from cedar_api.lake_reader import LakeVersion
 from cedar_api.market import COLUMNS, SCHEMA_STATEMENTS, SYMBOL, Candle, MarketDataError
 
 DATASET = "a_share.daily_1d"
@@ -36,58 +36,26 @@ SOURCE_COLUMNS = (
 )
 
 
-@dataclass(frozen=True)
-class LakeObject:
-    relative_path: str
-    content_hash: str
-    byte_count: int
-    row_count: int
-
-
-@dataclass(frozen=True)
-class LakeVersion:
-    version_id: UUID
-    content_hash: str
-    published_at: datetime
-    row_count: int
-    objects: tuple[LakeObject, ...]
+@contextmanager
+def _market_errors() -> Iterator[None]:
+    try:
+        yield
+    except lake_reader.LakeContractError:
+        raise MarketDataError("数据湖日线缺失或合同版本尚未支持。") from None
+    except lake_reader.LakeColumnsError:
+        raise MarketDataError("数据湖行情对象字段不完整。") from None
+    except lake_reader.LakeDataError as error:
+        raise MarketDataError(str(error)) from None
 
 
 def resolve_version(reader_dsn: str) -> LakeVersion:
-    with psycopg.connect(
-        reader_dsn,
-        connect_timeout=5,
-        options="-c default_transaction_read_only=on -c statement_timeout=10000",
-    ) as connection:
-        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        row = connection.execute(
-            "SELECT version_id, content_hash, published_at, row_count, contract_version "
-            "FROM api.dataset_current WHERE dataset_key = %s",
-            (DATASET,),
-        ).fetchone()
-        if not row or row[4] not in (3, 4):
-            raise MarketDataError("数据湖日线缺失或合同版本尚未支持。")
-        objects = connection.execute(
-            "SELECT relative_path, object_content_hash, object_byte_count, object_row_count, "
-            "version_status, physical_status FROM api.dataset_version_objects "
-            "WHERE dataset_key = %s AND version_id = %s ORDER BY ordinal",
-            (DATASET, row[0]),
-        ).fetchall()
-    if not objects or any(o[4] != "available" or o[5] != "available" for o in objects):
-        raise MarketDataError("数据湖版本包含不可用对象。")
-    if sum(o[3] for o in objects) != row[3]:
-        raise MarketDataError("数据湖对象行数与发布版本不一致。")
-    if len({o[0] for o in objects}) != len(objects):
-        raise MarketDataError("数据湖版本包含重复对象。")
-    return LakeVersion(row[0], row[1], row[2], row[3], tuple(LakeObject(*o[:4]) for o in objects))
+    with _market_errors():
+        return lake_reader.resolve_dataset_version(reader_dsn, DATASET, (3, 4))
 
 
 def object_path(root: Path, relative_path: str) -> Path:
-    root = root.resolve(strict=True)
-    path = (root / relative_path).resolve(strict=True)
-    if not path.is_relative_to(root) or path.suffix != ".parquet":
-        raise MarketDataError("数据湖对象路径越界或类型错误。")
-    return path
+    with _market_errors():
+        return lake_reader.object_path(root, relative_path)
 
 
 def normalize_rows(rows: list[dict]) -> list[Candle]:
@@ -124,19 +92,11 @@ def normalize_rows(rows: list[dict]) -> list[Candle]:
 def read_candles(version: LakeVersion, root: Path) -> list[Candle]:
     rows = []
     for obj in version.objects:
-        path = object_path(root, obj.relative_path)
-        # Hash and decode one opened file, avoiding replaced-path inconsistencies.
-        with path.open("rb") as source:
-            if os.fstat(source.fileno()).st_size != obj.byte_count:
-                raise MarketDataError("数据湖对象大小与登记值不一致。")
-            if hashlib.file_digest(source, "sha256").hexdigest() != obj.content_hash:
-                raise MarketDataError("数据湖对象校验和不匹配。")
-            source.seek(0)
-            parquet = pq.ParquetFile(source)
-            if parquet.metadata.num_rows != obj.row_count:
-                raise MarketDataError("数据湖对象行数校验失败。")
-            if not set(SOURCE_COLUMNS).issubset(parquet.schema_arrow.names):
-                raise MarketDataError("数据湖行情对象字段不完整。")
+        with (
+            _market_errors(),
+            lake_reader.open_verified_parquet(root, obj, SOURCE_COLUMNS) as parquet,
+        ):
+            assert parquet is not None
             table = parquet.read(columns=list(SOURCE_COLUMNS))
             rows.extend(table.filter(pc.equal(table["ts_code"], SYMBOL)).to_pylist())
     return normalize_rows(rows)
