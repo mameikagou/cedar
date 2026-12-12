@@ -1,15 +1,27 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from cedar_api.config import database_url, frontend_directory, revision
+from cedar_api.earnings import (
+    EarningsChainsResponse,
+    EarningsDataError,
+    EarningsNotFoundError,
+    EarningsOverviewResponse,
+    EarningsService,
+    EarningsSymbolDetailResponse,
+    InvalidSymbolError,
+    initialize_earnings,
+)
 from cedar_api.market import MarketDataError, MarketService, MarketSnapshot, initialize_market
 
 
@@ -19,6 +31,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     if not dsn:
         application.state.db_pool = None
         application.state.market = None
+        application.state.earnings = None
         yield
         return
     async with AsyncConnectionPool(
@@ -32,7 +45,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     ) as pool:
         await pool.wait(timeout=10)
         application.state.db_pool = pool
-        await initialize_market(pool)
+        await asyncio.gather(initialize_market(pool), initialize_earnings(pool))
+        application.state.earnings = EarningsService(pool)
         application.state.market = MarketService(pool)
         yield
 
@@ -62,6 +76,44 @@ async def kline(request: Request) -> MarketSnapshot:
         raise HTTPException(status_code=503, detail=str(error)) from None
     except (psycopg.Error, PoolTimeout):
         raise HTTPException(status_code=503, detail="行情数据库暂时不可用。") from None
+
+
+async def earnings_service(request: Request) -> AsyncIterator[EarningsService]:
+    service = request.app.state.earnings
+    if service is None:
+        raise HTTPException(status_code=503, detail="财报数据库尚未配置。")
+    try:
+        yield service
+    except InvalidSymbolError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except EarningsNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except EarningsDataError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except (psycopg.Error, PoolTimeout):
+        raise HTTPException(status_code=503, detail="财报数据库暂时不可用。") from None
+
+
+EarningsDependency = Annotated[EarningsService, Depends(earnings_service)]
+
+
+@app.get("/api/earnings/chains", tags=["earnings"])
+async def earnings_chains(service: EarningsDependency) -> EarningsChainsResponse:
+    return await service.list_chains()
+
+
+@app.get("/api/earnings/overview", tags=["earnings"])
+async def earnings_overview(
+    service: EarningsDependency,
+    group_type: str = "peer_chain",
+    group_name: str = "ai_compute_chain",
+) -> EarningsOverviewResponse:
+    return await service.overview(group_type=group_type, group_name=group_name)
+
+
+@app.get("/api/earnings/{symbol}", tags=["earnings"])
+async def earnings_detail(symbol: str, service: EarningsDependency) -> EarningsSymbolDetailResponse:
+    return await service.symbol_detail(symbol)
 
 
 @app.get("/api/ready", tags=["health"])

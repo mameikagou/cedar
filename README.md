@@ -72,18 +72,26 @@ infra/systemd/             常驻应用及部署轮询服务
 
 未配置数据库时，API 可以启动，`/api/ready` 返回 503；配置后会在启动时验证连接。`GET /api/health` 检查进程并返回部署 commit；`GET /api/ready` 检查真实 PG 连接。`CEDAR_WEB_DIR` 可以覆盖前端构建目录。
 
-## 行情导入
+## 行情与财报导入
 
 本机导入任务配置单独保存在 `~/.config/cedar/market.env`（0600），包含 `CEDAR_DATABASE_URL`、`CEDAR_LAKE_READER_DATABASE_URL` 和 `CEDAR_LAKE_ROOT`。数据湖只读凭据不放入 HTTP 服务的 runtime.env，也不放入 Actions 或浏览器。源数据根只读，目标限定 `cedar` 数据库。
 
 ```bash
 CEDAR_ENV_FILE=~/.config/cedar/market.env make import-market
-# 如需按同一版本重新转换：
-cd backend
-CEDAR_ENV_FILE=~/.config/cedar/market.env uv run --frozen python -m cedar_api.import_market --force
+CEDAR_ENV_FILE=~/.config/cedar/market.env make import-earnings
 ```
 
-首次导入后启用 `cedar-market-import.timer`；并发任务由 Cedar 数据库 advisory lock 互斥。排查使用 `systemctl status cedar-market-import.timer` 和 `journalctl -u cedar-market-import.service`。本地 PostgreSQL 事务回滚测试可通过 `CEDAR_TEST_DATABASE_URL` 显式启用，只使用当前会话的临时表，不改业务记录。
+财报任务检查 7 张源表的版本。版本未变时只更新检查时间，变更时在同一事务内替换财报快照。美股与 QQQ 日线使用供应商复权收盘价（`provider_total_return`），按相同比例调整开盘、最高、最低价，保留原成交量。复权收盘价为空时使用原收盘价。
+
+同一版本需要重建时，在 `backend` 目录下给对应命令加 `--force`。
+
+```bash
+cd backend
+CEDAR_ENV_FILE=~/.config/cedar/market.env uv run --frozen python -m cedar_api.import_market --force
+CEDAR_ENV_FILE=~/.config/cedar/market.env uv run --frozen python -m cedar_api.import_earnings --force
+```
+
+本地 PostgreSQL 事务回滚测试可通过 `CEDAR_TEST_DATABASE_URL` 显式启用，只使用当前会话的临时表，不改业务记录。
 
 ## 部署
 
@@ -107,9 +115,11 @@ sudo install -m 644 infra/systemd/cedar* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable cedar.service
 sudo systemctl enable --now cedar-deploy.timer
-# 在包含 importer 的首个版本已部署且 market.env 配好后启用：
-sudo systemctl enable --now cedar-market-import.timer
+# 部署导入程序、配置 market.env 并完成首次导入后启用
+sudo systemctl enable --now cedar-market-import.timer cedar-earnings-import.timer
 ```
+
+两个任务各自在上次结束 15 分钟后再次检查，使用各自的 PostgreSQL advisory lock 防止重复运行。财报检查超过 24 小时未成功时，接口返回 `sync.stale=true`。用 `systemctl status cedar-market-import.timer cedar-earnings-import.timer` 查看调度状态，用 `journalctl -u cedar-market-import.service` 或 `journalctl -u cedar-earnings-import.service` 查看导入日志。
 
 部署约每 20 秒轮询，PG 凭据不进入 Actions。部署 unit 的 PATH 包含本机 Node.js / Bun 安装目录，迁机时应调整。更新部署脚本或 unit 后需要重新 install / daemon-reload；普通代码变更自动部署。
 
