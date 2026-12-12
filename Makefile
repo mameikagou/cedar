@@ -1,4 +1,4 @@
-.PHONY: setup dev dev-backend dev-frontend build check import-market
+.PHONY: setup dev dev-backend dev-frontend build check import-market import-earnings
 
 BUN ?= bun
 
@@ -20,6 +20,9 @@ build:
 
 import-market:
 	cd backend && uv run --frozen python -m cedar_api.import_market
+
+import-earnings:
+	cd backend && uv run --frozen python -m cedar_api.import_earnings
 
 check:
 	cd frontend && $(BUN) run typecheck

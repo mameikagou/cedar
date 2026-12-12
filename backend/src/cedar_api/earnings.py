@@ -256,9 +256,12 @@ class UsCandle(BenchmarkPoint):
     volume: int
 
 
+PRICE_ADJUSTMENT_BASIS = "provider_total_return"
+
+
 class PriceSeries(ResponseModel):
     symbol: str
-    adjustment_basis: str = "split_adjusted"
+    adjustment_basis: str = PRICE_ADJUSTMENT_BASIS
     candles: list[UsCandle]
     benchmark_symbol: str = "QQQ"
     benchmark_closes: list[BenchmarkPoint]

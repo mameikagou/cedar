@@ -33,7 +33,7 @@ def test_earnings_atomic_replacement():
         low=9,
         close=11,
         volume=10,
-        adjustment_basis="split_adjusted",
+        adjustment_basis="provider_total_return",
     )
     payload = {
         "earnings_sector_membership": [member],
@@ -81,7 +81,7 @@ def test_earnings_atomic_replacement():
 
         persist_earnings(connection, versions, payload)
         before = snapshot()
-        assert len(before["earnings_sync"]) == 8
+        assert len(before["earnings_sync"]) == 7
         assert connection.execute(
             "SELECT components_json FROM earnings_ledger_rows"
         ).fetchone() == ([{"value": 5}],)

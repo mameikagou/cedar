@@ -22,6 +22,7 @@ from psycopg_pool import AsyncConnectionPool
 from cedar_api.config import database_url, runtime_value
 from cedar_api.earnings import (
     EARNINGS_SCHEMA_STATEMENTS,
+    PRICE_ADJUSTMENT_BASIS,
     EarningsDataError,
     EarningsService,
     Reaction,
@@ -49,7 +50,6 @@ SEGMENTS = "us_equity.longbridge_segments"
 CONSENSUS = "us_equity.longbridge_consensus"
 DAILY = "us_equity.daily_1d_consolidated"
 ETF = "us_equity.etf_daily_1d"
-FACTORS = "us_equity.adjustment_factors"
 CONTRACTS = {
     MEMBERS: 1,
     LEDGER: 1,
@@ -58,9 +58,17 @@ CONTRACTS = {
     CONSENSUS: 1,
     DAILY: 1,
     ETF: 9,
-    FACTORS: 2,
 }
-PRICE_COLUMNS = ("symbol", "session_date", "open", "high", "low", "close", "volume")
+PRICE_COLUMNS = (
+    "symbol",
+    "session_date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "provider_adj_close",
+    "volume",
+)
 COLUMNS = {
     MEMBERS: ("group_type", "group_name", "segment", "symbol", "display_name", "known_at"),
     LEDGER: (
@@ -112,7 +120,6 @@ COLUMNS = {
     ),
     DAILY: PRICE_COLUMNS,
     ETF: PRICE_COLUMNS,
-    FACTORS: ("symbol", "session_date", "split_adjustment_factor"),
 }
 
 
@@ -144,7 +151,8 @@ def read_rows(
                 if targets is not None:
                     batch = batch.filter(pc.is_in(batch["symbol"], value_set=targets))
                 for index, field in enumerate(batch.schema):
-                    if pa.types.is_floating(field.type):
+                    # 复权收盘价只有源值为 null 时才能回退，非有限值交给价格校验拒绝。
+                    if field.name != "provider_adj_close" and pa.types.is_floating(field.type):
                         values = batch.column(index)
                         batch = batch.set_column(
                             index, field, pc.if_else(pc.is_finite(values), values, None)
@@ -190,30 +198,33 @@ def latest_rows(rows: Iterable[dict], keys: tuple[str, ...]) -> list[dict]:
     return list(latest.values())
 
 
-def adjusted_prices(prices: Iterable[dict], factors: Iterable[dict]) -> list[dict]:
-    splits = {}
-    for row in factors:
-        factor = row["split_adjustment_factor"]
-        if factor is None or not math.isfinite(factor) or factor <= 0:
-            raise EarningsDataError("拆股复权因子无效。")
-        splits[row["symbol"], row["session_date"]] = factor
+def adjusted_prices(prices: Iterable[dict]) -> list[dict]:
     result = []
     for row in prices:
-        factor = splits.get((row["symbol"], row["session_date"]), 1.0)
-        adjusted = dict(row, adjustment_basis="split_adjusted")
-        for field in ("open", "high", "low", "close"):
-            price = row[field]
-            if price is None or not math.isfinite(price * factor) or price * factor <= 0:
+        adjusted = row.copy()
+        close = row["close"]
+        adj_close = adjusted.pop("provider_adj_close")
+        if adj_close is None:
+            adj_close = close
+        for price in (close, adj_close, row["open"], row["high"], row["low"]):
+            if price is None or not math.isfinite(price) or price <= 0:
                 raise EarningsDataError("日线价格无效。")
-            adjusted[field] = price * factor
-        if row["high"] < max(row["open"], row["close"]) or row["low"] > min(
-            row["open"], row["close"]
+        ratio = adj_close / close
+        for field in ("open", "high", "low"):
+            # 收在最高或最低价时，避免浮点乘除误差使收盘价越界。
+            price = adj_close if row[field] == close else row[field] * ratio
+            if not math.isfinite(price) or price <= 0:
+                raise EarningsDataError("日线价格无效。")
+            adjusted[field] = price
+        adjusted["close"] = adj_close
+        if adjusted["high"] < max(adjusted["open"], adj_close) or adjusted["low"] > min(
+            adjusted["open"], adj_close
         ):
             raise EarningsDataError("日线高低价范围无效。")
         volume = row["volume"]
-        if volume is None or not math.isfinite(volume / factor) or volume < 0:
+        if volume is None or not math.isfinite(volume) or volume < 0:
             raise EarningsDataError("日线成交量无效。")
-        adjusted["volume"] = round(volume / factor)
+        adjusted["adjustment_basis"] = PRICE_ADJUSTMENT_BASIS
         result.append(adjusted)
     return result
 
@@ -230,12 +241,8 @@ def build_payload(
     since = versions[DAILY].published_at.date() - timedelta(days=lookback_days - 1)
 
     def rows(key: str) -> Iterator[dict]:
-        codes = targets
-        if key == ETF:
-            codes = {"QQQ"}
-        elif key == FACTORS:
-            codes = targets | {"QQQ"}
-        start = since if key in (DAILY, ETF, FACTORS) else None
+        codes = {"QQQ"} if key == ETF else targets
+        start = since if key in (DAILY, ETF) else None
         return read_rows(versions[key], COLUMNS[key], codes, start)
 
     segments = latest_rows(rows(SEGMENTS), ("symbol", "period_end", "category", "segment_id"))
@@ -249,7 +256,7 @@ def build_payload(
         "earnings_reactions": list(rows(REACTIONS)),
         "earnings_segments": recent_periods(segments, 8),
         "earnings_consensus": consensus,
-        "earnings_us_daily": adjusted_prices(chain(rows(DAILY), rows(ETF)), rows(FACTORS)),
+        "earnings_us_daily": adjusted_prices(chain(rows(DAILY), rows(ETF))),
     }
 
 

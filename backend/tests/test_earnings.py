@@ -17,9 +17,9 @@ from cedar_api.import_earnings import (
     CONSENSUS,
     DAILY,
     ETF,
-    FACTORS,
     LEDGER,
     MEMBERS,
+    PRICE_COLUMNS,
     REACTIONS,
     SEGMENTS,
     adjusted_prices,
@@ -44,7 +44,6 @@ MEMBER = dict(
 PRICE = dict(
     symbol="NVDA", session_date=DAY, open=100.0, high=120.0, low=90.0, close=110.0, volume=30
 )
-FACTOR = dict(symbol="NVDA", session_date=DAY, split_adjustment_factor=0.1)
 
 
 def version(path, rows, *, statistics=True):
@@ -86,11 +85,19 @@ def test_symbol_filter_verifies_matches_on_the_open_file(tmp_path, statistics):
 
 
 @pytest.mark.parametrize("value", [0, -1, float("inf"), float("-inf"), float("nan")])
-def test_invalid_split_and_prices(value):
-    with pytest.raises(EarningsDataError, match="因子"):
-        adjusted_prices([PRICE], [dict(FACTOR, split_adjustment_factor=value)])
+def test_invalid_prices(tmp_path, monkeypatch, value):
+    monkeypatch.setenv("CEDAR_LAKE_ROOT", str(tmp_path))
+    prices = version(tmp_path / "prices.parquet", [dict(PRICE, provider_adj_close=value)])
     with pytest.raises(EarningsDataError, match="价格"):
-        adjusted_prices([dict(PRICE, close=value)], [])
+        adjusted_prices(read_rows(prices, PRICE_COLUMNS))
+    with pytest.raises(EarningsDataError, match="价格"):
+        adjusted_prices([dict(PRICE, close=value, provider_adj_close=99)])
+
+
+def test_missing_adjusted_close_uses_raw_price():
+    assert adjusted_prices([dict(PRICE, provider_adj_close=None)]) == [
+        dict(PRICE, adjustment_basis="provider_total_return")
+    ]
 
 
 def test_subset_import_requires_explicit_database(monkeypatch, tmp_path):
@@ -103,8 +110,13 @@ def test_subset_import_requires_explicit_database(monkeypatch, tmp_path):
 
 
 def test_invalid_bounds_and_components():
+    price = dict(PRICE, provider_adj_close=99)
     with pytest.raises(EarningsDataError, match="高低价"):
-        adjusted_prices([dict(PRICE, low=101)], [])
+        adjusted_prices([dict(price, low=101)])
+    with pytest.raises(EarningsDataError, match="高低价"):
+        adjusted_prices([dict(price, high=109)])
+    with pytest.raises(EarningsDataError, match="成交量"):
+        adjusted_prices([dict(price, volume=-1)])
     with pytest.raises(EarningsDataError, match="components_json"):
         ledger_rows(
             [dict(symbol="NVDA", period_end=DAY, period_kind="quarter", components_json="{")]
@@ -180,19 +192,18 @@ def snapshot(tmp_path, monkeypatch):
             dict(consensus, fiscal_period=None),
         ],
         DAILY: [
-            PRICE,
+            dict(PRICE, provider_adj_close=99.0),
             dict(PRICE, session_date=DAY - timedelta(days=420)),
             dict(PRICE, symbol="OTHER"),
         ],
-        ETF: [dict(PRICE, symbol="QQQ"), dict(PRICE, symbol="SPY")],
-        FACTORS: [FACTOR],
+        ETF: [dict(PRICE, symbol="QQQ", provider_adj_close=107.8), dict(PRICE, symbol="SPY")],
     }
     versions = {key: version(tmp_path / f"{key}.parquet", rows) for key, rows in sources.items()}
     members = list(read_rows(versions[MEMBERS], import_earnings.COLUMNS[MEMBERS]))
     return {**build_payload(versions, members), "earnings_sync": provenance(versions, NOW)}
 
 
-def test_projection_windows_snapshots_and_split(snapshot):
+def test_projection_windows_snapshots_and_prices(snapshot):
     rows = snapshot["earnings_ledger_rows"]
     assert len({row["period_end"] for row in rows if row["period_kind"] == "quarter"}) == 12
     assert any(row["period_end"] == date(2020, 12, 31) for row in rows)
@@ -204,9 +215,11 @@ def test_projection_windows_snapshots_and_split(snapshot):
     assert [row["estimate"] for row in snapshot["earnings_consensus"]] == [5.0]
     stock, benchmark = snapshot["earnings_us_daily"]
     assert stock == dict(
-        PRICE, open=10, high=12, low=9, close=11, volume=300, adjustment_basis="split_adjusted"
+        PRICE, open=90, high=108, low=81, close=99, adjustment_basis="provider_total_return"
     )
-    assert benchmark == dict(PRICE, symbol="QQQ", adjustment_basis="split_adjusted")
+    assert benchmark["close"] == 107.8
+    assert benchmark["volume"] == PRICE["volume"]
+    assert benchmark["adjustment_basis"] == "provider_total_return"
 
 
 class ProductPool:
@@ -268,7 +281,7 @@ def test_http_contract_read_only(client, snapshot, monkeypatch):
     chains, overview, nvda, arm = responses
     assert [group["groupType"] for group in chains["chains"]] == ["peer_chain", "sector"]
     assert chains["chains"][0]["symbolCount"] == 2
-    assert len(chains["sync"]["datasets"]) == 8
+    assert len(chains["sync"]["datasets"]) == 7
     assert chains["sync"]["datasets"][0]["sourceVersion"]
     assert overview["group"] == chains["chains"][0]
     item, foreign = overview["items"]
@@ -285,8 +298,10 @@ def test_http_contract_read_only(client, snapshot, monkeypatch):
     assert len(nvda["quarters"]) == 8 and nvda["quarters"][0]["metrics"] == item["metrics"]
     assert nvda["segments"][0]["items"][0]["value"] == 9
     assert nvda["consensus"][0]["estimate"] == 5
-    assert nvda["priceSeries"]["candles"][0]["volume"] == 300
-    assert nvda["priceSeries"]["benchmarkCloses"][0]["close"] == 110
+    assert nvda["priceSeries"]["adjustmentBasis"] == "provider_total_return"
+    assert nvda["priceSeries"]["candles"][0]["volume"] == 30
+    assert nvda["priceSeries"]["candles"][0]["close"] == 99
+    assert nvda["priceSeries"]["benchmarkCloses"][0]["close"] == 107.8
 
 
 def test_http_errors(client, snapshot, monkeypatch):
