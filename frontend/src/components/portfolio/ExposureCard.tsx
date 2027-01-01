@@ -59,7 +59,9 @@ export function ExposureCard({ account, positions, topStrategies, activeStrategy
             <span>· 运行收益 <span className={cn('font-mono tabular-nums', changeColor(activeStrategy.periodReturn))}>
               {formatSignedPercent(activeStrategy.periodReturn)}
             </span></span>
-            <span>· 策略容量 {activeStrategy.capacityVerifiedUsd == null ? '未测定' : formatMoney(activeStrategy.capacityVerifiedUsd, 'USD', 0)}</span>
+            {activeStrategy.capacityVerifiedUsd != null && (
+              <span>· 策略容量 {formatMoney(activeStrategy.capacityVerifiedUsd, 'USD', 0)}</span>
+            )}
           </div>
         )}
       </div>

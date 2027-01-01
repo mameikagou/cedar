@@ -17,6 +17,8 @@ interface Props {
   className?: string
 }
 
+const columns = 'gap-x-4 sm:grid-cols-[minmax(0,1.5fr)_8rem_minmax(0,1.6fr)]'
+
 export function StrategyLegs({ children, positions, equity, className }: Props) {
   const weights = formatNormalizedWeights(children.map((child) => child.budgetWeight))
   const totalWeight = children.reduce((total, child) => total + (child.budgetWeight ?? 0), 0)
@@ -37,13 +39,18 @@ export function StrategyLegs({ children, positions, equity, className }: Props) 
           />
         ))}
       </svg>
-      <ul className="mt-3 divide-y divide-border-subtle">
+      <div className={cn(columns, 'mt-4 hidden text-xs text-text-muted sm:grid')}>
+        <span>策略</span>
+        <span className="text-right">权重与上限</span>
+        <span>当前持仓</span>
+      </div>
+      <ul className="mt-3 divide-y divide-border-subtle sm:mt-0">
         {children.map((child, index) => (
           <li key={child.strategyId}>
             <Link
               to="/portfolio/$strategyId"
               params={{ strategyId: child.strategyId }}
-              className="grid gap-x-4 gap-y-2 py-3.5 transition-colors hover:text-accent sm:grid-cols-[minmax(0,1.5fr)_8rem_minmax(0,1.6fr)] sm:items-center"
+              className={cn(columns, 'grid gap-y-2 py-3.5 transition-colors hover:text-accent sm:items-center')}
             >
               <div className="min-w-0">
                 <span className="flex items-center gap-2">
@@ -53,14 +60,20 @@ export function StrategyLegs({ children, positions, equity, className }: Props) 
                 <span className="mt-1 block truncate font-mono text-[11px] text-text-muted">{child.symbols.join(' · ')}</span>
               </div>
               <div className="sm:text-right">
-                <span className="block font-mono text-sm tabular-nums">{weights[index]}</span>
+                {child.budgetWeight == null && child.targetNotional == null ? (
+                  <span className="text-xs text-text-muted">待下次调仓</span>
+                ) : (
+                  <span className="block font-mono text-sm tabular-nums">{weights[index]}</span>
+                )}
                 {child.budgetWeight != null && (
                   <svg viewBox="0 0 100 1" preserveAspectRatio="none" className="mt-1.5 block h-[3px] w-full" aria-hidden="true">
                     <rect width="100" height="1" className="fill-border-subtle" />
                     <rect width={Math.min(100, Math.max(0, child.budgetWeight * 100))} height="1" className="fill-accent" />
                   </svg>
                 )}
-                <span className="mt-1 block text-[11px] text-text-muted">仓位上限 {formatMoney(child.targetNotional, child.currency, 0)}</span>
+                {child.targetNotional != null && (
+                  <span className="mt-1 block text-[11px] text-text-muted">仓位上限 {formatMoney(child.targetNotional, child.currency, 0)}</span>
+                )}
               </div>
               <div className="flex min-w-0 items-center gap-1.5">
                 <LegPositions legId={child.strategyId} positions={positions} equity={equity} />
@@ -84,7 +97,7 @@ function LegPositions({ legId, positions, equity }: { legId: string; positions: 
       </span>
     )))
   if (entries.length === 0) {
-    return <span className="text-xs text-text-muted">—</span>
+    return <span className="text-xs text-text-muted">空仓</span>
   }
   return (
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">{entries}</div>
