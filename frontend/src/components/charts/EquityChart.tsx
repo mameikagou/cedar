@@ -42,7 +42,7 @@ export function EquityChart({ points, theme, onHover, peak }: Props) {
         attributionLogo: false,
       },
       crosshair: { mode: CrosshairMode.Magnet },
-      rightPriceScale: { borderVisible: false, minimumWidth: 64 },
+      rightPriceScale: { borderVisible: false, minimumWidth: 64, scaleMargins: { top: 0.14, bottom: 0.1 } },
       timeScale: {
         borderVisible: false,
         minBarSpacing: 0.01,

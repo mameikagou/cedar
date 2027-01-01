@@ -142,8 +142,10 @@ export function totalNotional(positions: readonly PositionItem[]): number {
   return positions.reduce((total, position) => total + Math.abs(position.notional), 0)
 }
 
-export function unrealizedPnlTotal(positions: readonly PositionItem[]): number {
-  return positions.reduce((total, position) => total + (position.unrealizedPnl ?? 0), 0)
+export function unrealizedPnlTotal(positions: readonly PositionItem[]): number | null {
+  const known = positions.flatMap((position) => (position.unrealizedPnl == null ? [] : [position.unrealizedPnl]))
+  if (known.length === 0) return null
+  return known.reduce((total, value) => total + value, 0)
 }
 
 export function signedWeight(driver: Pick<PositionDriver, 'weight' | 'direction'>): number {
@@ -164,9 +166,9 @@ export function drawdownSeries(points: readonly EquityPoint[], peakEquity: numbe
   const fixedPeak = peakEquity != null && peakEquity > 0 ? peakEquity : null
   let runningPeak = fixedPeak ?? -Infinity
   return points.map((point) => {
-    if (fixedPeak == null) runningPeak = Math.max(runningPeak, point.equity)
+    runningPeak = Math.max(runningPeak, point.equity)
     if (!(runningPeak > 0)) return 0
-    return point.equity / runningPeak - 1
+    return Math.min(0, point.equity / runningPeak - 1)
   })
 }
 

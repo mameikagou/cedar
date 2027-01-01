@@ -8,6 +8,10 @@ interface Props {
 
 export function StrategyHistory({ history }: Props) {
   const maxAbs = Math.max(...history.yearly.map((row) => Math.abs(row.totalReturn)), 1e-4)
+  const hasNegative = history.yearly.some((row) => row.totalReturn < 0)
+  // 有负收益年份时以 0 为基准线上下分列，全正年份保持底部齐平向上。
+  const baseline = hasNegative ? 50 : 100
+  const span = hasNegative ? 50 : 100
   return (
     <section className="rounded-xl border border-border-subtle bg-bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -30,31 +34,50 @@ export function StrategyHistory({ history }: Props) {
       </dl>
 
       {history.yearly.length > 0 && (
-        <ul className="mt-6 flex gap-3">
-          {history.yearly.map((row) => {
-            const height = Math.abs(row.totalReturn) / maxAbs * 100
-            return (
-              <li key={row.year} className="flex min-w-0 flex-1 flex-col">
-                <span className={cn('font-mono text-[11px] tabular-nums sm:text-xs', changeColor(row.totalReturn))}>
-                  {formatSignedPercent(row.totalReturn, 1)}
-                </span>
-                <svg viewBox="0 0 1 100" preserveAspectRatio="none" className="mx-auto mt-1.5 block h-28 w-9" aria-hidden="true">
-                  <rect
-                    x="0"
-                    y={100 - height}
-                    width="1"
-                    height={height}
-                    className={row.totalReturn >= 0 ? 'fill-positive' : 'fill-negative'}
-                  />
-                </svg>
-                <span className="mt-2 font-mono text-xs font-medium">{row.year}</span>
-                <span className="mt-1 text-[10px] leading-tight text-text-muted sm:text-[11px]">
-                  夏普 {row.sharpe?.toFixed(2) ?? '—'}<br />回撤 {formatPercent(row.maxDrawdown, 1)}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="mt-6 overflow-x-auto">
+          <ul className="flex gap-2 sm:gap-3">
+            {history.yearly.map((row) => {
+              const height = Math.abs(row.totalReturn) / maxAbs * span
+              const top = row.totalReturn >= 0 ? baseline - height : baseline
+              return (
+                <li key={row.year} className="flex min-w-12 flex-1 flex-col items-center text-center">
+                  <span className={cn('font-mono text-[11px] tabular-nums sm:text-xs', changeColor(row.totalReturn))}>
+                    {formatSignedPercent(row.totalReturn, 1)}
+                  </span>
+                  <svg
+                    viewBox="0 0 1 100"
+                    preserveAspectRatio="none"
+                    className="mx-auto mt-1.5 block h-28 w-full max-w-9"
+                    aria-hidden="true"
+                  >
+                    {hasNegative && (
+                      <line
+                        x1="0"
+                        x2="1"
+                        y1={baseline}
+                        y2={baseline}
+                        className="stroke-border-subtle"
+                        strokeWidth="1"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
+                    <rect
+                      x="0"
+                      y={top}
+                      width="1"
+                      height={height}
+                      className={row.totalReturn >= 0 ? 'fill-positive' : 'fill-negative'}
+                    />
+                  </svg>
+                  <span className="mt-2 font-mono text-xs font-medium">{row.year}</span>
+                  <span className="mt-1 text-[10px] leading-tight text-text-muted sm:text-[11px]">
+                    夏普 {row.sharpe?.toFixed(2) ?? '—'}<br />回撤 {formatPercent(row.maxDrawdown, 1)}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">

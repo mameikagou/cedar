@@ -66,18 +66,27 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
                         <span className="truncate">{position.symbol}</span>
                       </dd>
                     </div>
-                    <div className="col-span-2 min-w-0 @min-[46rem]:col-span-1">
+                    <div
+                      className={cn(
+                        'col-span-2 min-w-0 @min-[46rem]:col-span-1',
+                        position.drivers.length === 0 && 'hidden @min-[46rem]:block',
+                      )}
+                    >
                       <dt className={label}>策略</dt>
                       <dd className="flex flex-wrap items-center gap-1.5">
-                        {position.drivers.map((driver) => (
-                          <DriverChip
-                            key={driver.strategyId}
-                            driver={driver}
-                            equity={equity}
-                            active={driver.strategyId === activeStrategyId}
-                            color={legColors?.get(driver.strategyId)}
-                          />
-                        ))}
+                        {position.drivers.length === 0 ? (
+                          <span className="text-text-muted">—</span>
+                        ) : (
+                          position.drivers.map((driver) => (
+                            <DriverChip
+                              key={driver.strategyId}
+                              driver={driver}
+                              equity={equity}
+                              active={driver.strategyId === activeStrategyId}
+                              color={legColors?.get(driver.strategyId)}
+                            />
+                          ))
+                        )}
                       </dd>
                     </div>
                     <div className={cell}>
@@ -121,7 +130,8 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
               <span className="font-mono text-text-primary tabular-nums">{formatMoney(totalNotional(positions))}</span> {currency}
             </span>
             <span>
-              浮盈 <span className={cn('font-mono tabular-nums', changeColor(pnlTotal))}>{formatSignedMoney(pnlTotal)}</span> {currency}
+              浮盈 <span className={cn('font-mono tabular-nums', changeColor(pnlTotal))}>{formatSignedMoney(pnlTotal)}</span>
+              {pnlTotal != null && <> {currency}</>}
             </span>
           </div>
         )}

@@ -18,7 +18,7 @@ export function DrawdownChart({ points, peak, active }: Props) {
   const line = series
     .map((value, index) => {
       const x = (index * step).toFixed(1)
-      const y = (Math.abs(value) / depth * HEIGHT).toFixed(1)
+      const y = (1 + Math.abs(value) / depth * (HEIGHT - 2)).toFixed(1)
       return `${index ? 'L' : 'M'}${x} ${y}`
     })
     .join('')

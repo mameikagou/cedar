@@ -85,6 +85,8 @@ describe('portfolio helpers', () => {
     expect(longShortSplit(positions)).toEqual({ long: 1679.36, short: 1037.26 })
     expect(totalNotional(positions)).toBeCloseTo(2716.62, 2)
     expect(unrealizedPnlTotal(positions)).toBeCloseTo(22.55, 2)
+    expect(unrealizedPnlTotal([positions[1]])).toBeNull()
+    expect(unrealizedPnlTotal([])).toBeNull()
   })
 
   test('converts driver weights into signed amounts', () => {
@@ -116,6 +118,9 @@ describe('portfolio helpers', () => {
     expect(runningPeak[0]).toBe(0)
     expect(runningPeak[1]).toBe(0)
     expect(runningPeak[2]).toBeCloseTo(-0.05, 10)
+    const newHigh = drawdownSeries([points[0], { ...points[1], equity: 120 }], 100)
+    expect(newHigh[0]).toBe(0)
+    expect(newHigh[1]).toBe(0)
   })
 
   test('maps risk states to display tones', () => {
