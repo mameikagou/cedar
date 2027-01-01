@@ -70,15 +70,19 @@ def sync_accounts(source, target, *, force: bool = False) -> dict[str, int]:
                 if version != CONTRACT_VERSION:
                     raise PortfolioDataError("不支持的组合数据版本。")
                 previous = target.execute(
-                    "SELECT source_as_of FROM portfolio_sync WHERE account_id = %s", (account_id,)
+                    "SELECT source_as_of, published_at FROM portfolio_sync WHERE account_id = %s",
+                    (account_id,),
                 ).fetchone()
-                if (
-                    previous
-                    and previous[0] is not None
-                    and (as_of < previous[0] or (as_of == previous[0] and not force))
-                ):
-                    result["skipped"] += 1
-                    continue
+                if previous and previous[0] is not None:
+                    last_as_of, last_published = previous
+                    skip = as_of < last_as_of
+                    if as_of == last_as_of and last_published is not None:
+                        skip = published < last_published or (
+                            published == last_published and not force
+                        )
+                    if skip:
+                        result["skipped"] += 1
+                        continue
                 copy_account(source, target, account_id)
                 target.execute(
                     """INSERT INTO portfolio_sync (

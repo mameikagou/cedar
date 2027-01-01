@@ -67,8 +67,20 @@ def test_account_sync_is_atomic_and_monotonic():
         source.execute("UPDATE api.portfolio_accounts SET equity = 101")
         assert sync_accounts(reader, writer)["skipped"] == 2
         assert sync_accounts(reader, writer, force=True)["imported"] == 2
-        source.execute("UPDATE api.portfolio_publish_status SET source_as_of = 2")
+
+        source.execute("UPDATE api.portfolio_publish_status SET published_at = 2")
         source.execute("UPDATE api.portfolio_accounts SET equity = 102")
+        assert sync_accounts(reader, writer)["imported"] == 2
+        source.execute("UPDATE api.portfolio_publish_status SET published_at = 1")
+        source.execute("UPDATE api.portfolio_accounts SET equity = 103")
+        assert sync_accounts(reader, writer)["skipped"] == 2
+        assert sync_accounts(reader, writer, force=True)["skipped"] == 2
+        assert target.execute(
+            "SELECT equity, published_at FROM portfolio_accounts "
+            "JOIN portfolio_sync USING (account_id)"
+        ).fetchall() == [(102, 2), (102, 2)]
+
+        source.execute("UPDATE api.portfolio_publish_status SET source_as_of = 2")
         source.execute("UPDATE api.portfolio_positions SET quantity = 3")
         source.execute("INSERT INTO api.portfolio_positions (account_id, quantity) VALUES ('a', 4)")
         source.commit()
@@ -78,7 +90,7 @@ def test_account_sync_is_atomic_and_monotonic():
             "JOIN portfolio_positions USING (account_id) JOIN portfolio_sync USING (account_id) "
             "ORDER BY account_id"
         ).fetchall()
-        assert rows == [("a", 101, 2, 1), ("b", 102, 3, 2)]
+        assert rows == [("a", 102, 2, 1), ("b", 103, 3, 2)]
         source.execute("UPDATE api.portfolio_publish_status SET source_as_of = 0")
         assert sync_accounts(reader, writer, force=True)["skipped"] == 2
 
