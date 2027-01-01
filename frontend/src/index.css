@@ -14,6 +14,15 @@
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
+  --color-positive: var(--text-positive);
+  --color-bg-positive-soft: var(--bg-positive-soft);
+  --color-border-positive-soft: var(--border-positive-soft);
+  --color-negative: var(--text-negative);
+  --color-bg-negative-soft: var(--bg-negative-soft);
+  --color-border-negative-soft: var(--border-negative-soft);
+  --color-warning: var(--text-warning);
+  --color-bg-warning-soft: var(--bg-warning-soft);
+  --color-border-warning-soft: var(--border-warning-soft);
   --color-text-inverse: var(--text-inverse);
   --color-border-subtle: var(--border-subtle);
   --color-accent: var(--accent-primary);

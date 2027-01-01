@@ -37,6 +37,6 @@ describe('portfolio helpers', () => {
     expect(formatMoney(null, 'USD')).toBe('—')
     expect(formatSignedPercent(0.2399)).toBe('+23.99%')
     expect(formatSignedPercent(-0.0058)).toBe('-0.58%')
-    expect(riskStateLabel('REDUCE_ONLY')).toBe('只减仓')
+    expect(riskStateLabel('REDUCE_ONLY')).toBe('仅减仓')
   })
 })

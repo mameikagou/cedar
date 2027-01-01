@@ -1,7 +1,10 @@
 :root {
-  --chart-equity: var(--accent-primary);
-  --chart-equity-top: rgba(68, 120, 90, 0.22);
-  --chart-equity-bottom: rgba(68, 120, 90, 0.02);
+  --chart-equity-up: rgba(11, 110, 66, 1);
+  --chart-equity-up-top: rgba(11, 110, 66, 0.22);
+  --chart-equity-up-bottom: rgba(11, 110, 66, 0.02);
+  --chart-equity-down: rgba(194, 37, 37, 1);
+  --chart-equity-down-top: rgba(194, 37, 37, 0.22);
+  --chart-equity-down-bottom: rgba(194, 37, 37, 0.02);
   --chart-background: var(--bg-surface);
   --chart-text: var(--text-muted);
   --chart-grid: var(--border-subtle);
@@ -15,8 +18,12 @@
   --chart-ma-20: var(--indicator-long);
 }
 .dark {
-  --chart-equity-top: rgba(145, 176, 255, 0.22);
-  --chart-equity-bottom: rgba(145, 176, 255, 0.02);
+  --chart-equity-up: rgba(52, 211, 153, 1);
+  --chart-equity-up-top: rgba(52, 211, 153, 0.22);
+  --chart-equity-up-bottom: rgba(52, 211, 153, 0.02);
+  --chart-equity-down: rgba(251, 139, 154, 1);
+  --chart-equity-down-top: rgba(251, 139, 154, 0.22);
+  --chart-equity-down-bottom: rgba(251, 139, 154, 0.02);
 }
 [data-market='cn'] {
   --chart-up: var(--market-negative);

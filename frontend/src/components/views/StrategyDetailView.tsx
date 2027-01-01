@@ -6,7 +6,7 @@ import { Positions } from '@/components/portfolio/Positions'
 import { useTheme } from '@/hooks/interaction/useTheme'
 import type { StrategyDetail } from '@/hooks/api/usePortfolio'
 import {
-  changeColor, formatBeijingTime, formatMoney, formatNormalizedWeights, formatPercent, formatSignedPercent,
+  changeColor, formatBeijingTime, formatMoney, formatNormalizedWeights, formatPercent, formatSignedPercent, signalBadge,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
 
@@ -74,7 +74,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                   </div>
                   {!parent && <>
                     <div><dt>当前敞口</dt><dd className="mt-1 font-mono text-base text-text-primary">{formatMoney(strategy.actualNotional)}</dd></div>
-                    <div><dt>运行收益</dt><dd className={cn('mt-1 font-mono text-base', changeColor(strategy.periodReturn))}>{formatSignedPercent(strategy.periodReturn)}</dd></div>
+                    <div><dt>运行收益</dt><dd className={cn('mt-1 font-mono text-base', signalBadge(strategy.periodReturn))}>{formatSignedPercent(strategy.periodReturn)}</dd></div>
                   </>}
                 </dl>
                 <div className="mt-5 flex flex-wrap gap-1.5">
@@ -90,10 +90,10 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                     <h2 className="font-medium">{history.basis}</h2>
                     <span className="text-xs text-text-muted">{history.startDate} – {history.endDate}</span>
                   </div>
-                  <dl className="my-5 grid grid-cols-3 gap-2 text-xs text-text-muted">
+                  <dl className="my-5 grid grid-cols-3 gap-2 text-xs text-text-muted [&_dd]:font-semibold">
                     <div><dt>年化收益</dt><dd className={cn('mt-1 font-mono text-sm sm:text-lg', changeColor(history.cagr))}>{formatSignedPercent(history.cagr)}</dd></div>
                     <div><dt>夏普比率</dt><dd className="mt-1 font-mono text-sm text-text-primary sm:text-lg">{history.sharpe?.toFixed(2) ?? '—'}</dd></div>
-                    <div><dt>最大回撤</dt><dd className="mt-1 font-mono text-sm text-text-primary sm:text-lg">{formatPercent(history.maxDrawdown)}</dd></div>
+                    <div><dt>最大回撤</dt><dd className="mt-1 font-mono text-sm text-negative sm:text-lg">{formatPercent(history.maxDrawdown)}</dd></div>
                   </dl>
                   <table className="w-full text-right text-xs tabular-nums sm:text-sm">
                     <thead className="text-text-muted">
@@ -132,7 +132,15 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                     {data.children.map((child, index) => (
                       <Link key={child.strategyId} to="/portfolio/$strategyId" params={{ strategyId: child.strategyId }}
                         className="flex items-center gap-2 px-4 py-3.5 hover:bg-bg-hover">
-                        <span className="flex-1 text-sm font-medium">{child.name}</span>
+                        <span className="flex-1 text-sm font-medium">
+                          {child.name}
+                          {child.budgetWeight != null && (
+                            <svg aria-hidden="true" viewBox="0 0 100 4" preserveAspectRatio="none" className="mt-2 h-1 w-full max-w-sm rounded-full">
+                              <rect width="100" height="4" className="fill-border-subtle" />
+                              <rect width={Math.min(100, Math.max(0, child.budgetWeight * 100))} height="4" className="fill-accent" />
+                            </svg>
+                          )}
+                        </span>
                         <span className="space-y-1 text-right font-mono text-xs tabular-nums">
                           <span className="block">权重 {weights[index]}</span>
                           <span className="block text-text-muted">目标 {formatMoney(child.targetNotional, child.currency)}</span>
@@ -143,7 +151,8 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                   </div>
                 </section>
               )}
-              <Positions positions={data.positions} title={parent ? '组合中相关合约的持仓' : '组合持仓'} />
+              <Positions positions={data.positions} activeStrategyId={parent ? strategy.strategyId : undefined}
+                title={parent ? '组合中相关合约的持仓' : '组合持仓'} />
             </>
           )}
         </main>

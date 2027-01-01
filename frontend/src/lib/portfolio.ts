@@ -75,12 +75,22 @@ export function formatBeijingTime(iso: string): string {
 export function riskStateLabel(state: string): string {
   if (state === 'NORMAL') return '正常'
   if (state === 'DE_RISK_HALF') return '半仓降险'
-  if (state === 'REDUCE_ONLY') return '只减仓'
-  if (state === 'HARD_STOP') return '停止交易'
+  if (state === 'REDUCE_ONLY') return '仅减仓'
+  if (state === 'HARD_STOP') return '熔断'
   return '未知'
 }
 
 export function changeColor(value: number | null | undefined) {
   if (!value) return 'text-text-muted'
-  return value > 0 ? 'text-(--text-positive)' : 'text-(--text-negative)'
+  return value > 0 ? 'text-positive' : 'text-negative'
+}
+
+export function signalBadge(value: number | string | null) {
+  const base = 'inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 font-semibold'
+  if (value === 'DE_RISK_HALF') return base + ' border-border-warning-soft bg-bg-warning-soft text-warning'
+  if (!value) return base + ' border-border-subtle text-text-muted'
+  if (value === 'NORMAL' || (typeof value === 'number' && value > 0)) {
+    return base + ' border-border-positive-soft bg-bg-positive-soft text-positive'
+  }
+  return base + ' border-border-negative-soft bg-bg-negative-soft text-negative'
 }

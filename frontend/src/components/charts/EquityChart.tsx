@@ -81,7 +81,9 @@ export function EquityChart({ points, theme, onHover }: Props) {
     const element = container.current
     if (!api || !series || !element) return
     const colors = chartColors(element)
-    const accent = readChartToken('--chart-equity', element)
+    const token = points[points.length - 1].equity >= points[0].equity
+      ? '--chart-equity-up' : '--chart-equity-down'
+    const accent = readChartToken(token, element)
     api.applyOptions({
       layout: {
         background: { type: ColorType.Solid, color: colors.background },
@@ -98,8 +100,8 @@ export function EquityChart({ points, theme, onHover }: Props) {
     })
     series.applyOptions({
       lineColor: accent,
-      topColor: readChartToken('--chart-equity-top', element),
-      bottomColor: readChartToken('--chart-equity-bottom', element),
+      topColor: readChartToken(`${token}-top`, element),
+      bottomColor: readChartToken(`${token}-bottom`, element),
       crosshairMarkerBackgroundColor: accent,
     })
     const lookup = new Map<number, EquityPoint>()

@@ -6,12 +6,87 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cedar_api.import_portfolio import (
+    ComputedPosition,
     build_history_from_benchmark_csv,
     curve_return_24h,
+    position_drivers,
     replay_real_positions,
 )
 from cedar_api.main import app
 from cedar_api.portfolio import PortfolioService
+
+
+def test_etf_drivers_use_runtime_weights_and_keep_offsetting_legs():
+    signal = {
+        "leg_weights": {"leg2": 0.5, "leg21": 0.3, "leg22": 0.25},
+        "leg2_weights": {"GLD": 0.1},
+        "leg21_weights": {"QQQ": 0.001, "SPY": 0},
+        "leg22_weights": {"QQQ": 0.5, "SPY": 0.5},
+    }
+    states = {"leg2_runtime": {"raw_weights": {"GLD": -0.16, "QQQ": -0.02}}}
+    account = {"risk_state": "NORMAL"}
+    for symbol, expected in [
+        ("XAUUSDT", [-0.08]),
+        ("SPYUSDT", [0.125]),
+        ("QQQUSDT", [0.125, -0.01]),
+    ]:
+        position = ComputedPosition("binance-usdm-demo", symbol, "REAL", 1, 1, 1, 1, 0)
+        drivers = position_drivers(position, account, signal, states, {})
+        assert [item.weight for item in drivers] == expected
+        assert all(not item.estimated for item in drivers)
+    assert drivers[0].strategyId == "v31-demo-leg22"
+    assert drivers[1].direction == "short"
+
+
+@pytest.mark.parametrize(
+    ("symbol", "risk", "order_risk", "target", "expected"),
+    [
+        ("BTCUSDT", "NORMAL", "NORMAL", -0.2, [-0.25, 0.08, -0.05, 0.02]),
+        ("BTCUSDT", "DE_RISK_HALF", "NORMAL", -0.2, [-0.125, 0.04, -0.025, 0.01]),
+        ("ETHUSDT", "NORMAL", "DE_RISK_HALF", -0.1, [-0.25, 0.08, -0.05, 0.02]),
+        ("ETHUSDT", "DE_RISK_HALF", "DE_RISK_HALF", -0.136, [-0.125, -0.025, 0.01, 0.004]),
+        ("ETHUSDT", "DE_RISK_HALF", "DE_RISK_HALF", -0.138, [-0.125, -0.025, 0.01]),
+        ("BTCUSDT", "REDUCE_ONLY", "NORMAL", -0.2, [-0.25, -0.05, 0.02]),
+        ("BTCUSDT", "NORMAL", "HARD_STOP", -0.2, [-0.25, -0.05, 0.02]),
+    ],
+)
+def test_crypto_drivers_respect_risk_and_lot_rounding(symbol, risk, order_risk, target, expected):
+    position = ComputedPosition("binance-usdm-demo", symbol, "REAL", -1, 1, 1, -1, 0)
+    signal = {
+        "leg_weights": {"leg5": 0.1, "leg11": 0.2, "leg20": 0.5},
+        "leg5_weights": {symbol: -0.5},
+    }
+    states = {
+        "leg11_runtime": {"last_weights": {symbol: 0.1}},
+        "leg20_runtime": {"last_weights": {symbol: -0.5}},
+    }
+    drivers = position_drivers(
+        position, {"risk_state": risk}, signal, states, {symbol: (target, order_risk)}
+    )
+    assert [item.weight for item in drivers] == pytest.approx(expected)
+    assert all(item.estimated == item.strategyId.endswith("-leg1") for item in drivers)
+
+
+def test_direct_attribution_overrides_estimate_and_is_not_scaled_twice():
+    position = ComputedPosition("binance-usdm-demo", "SAMSUNGUSDT", "REAL", 2, 5, 5, 10, 0)
+    account = {"risk_state": "DE_RISK_HALF", "equity": 100}
+    (fallback,) = position_drivers(position, account, {}, {}, {})
+    assert fallback.estimated and fallback.weight == 0.1
+    states = {"position_attribution": {"SAMSUNGUSDT": {"leg12": 0.12, "leg99": -0.03}}}
+    direct, extra = position_drivers(position, account, {}, states, {})
+    assert not direct.estimated and direct.weight == 0.12
+    assert extra.name == "leg99" and extra.weight == -0.03
+
+
+def test_trend_runtime_takes_precedence_over_order_target():
+    position = ComputedPosition("binance-usdm-demo", "ETHUSDT", "REAL", 1, 1, 1, 1, 0)
+    states = {"leg1_runtime": {"last_weights": {"ETHUSDT": 0.4}}}
+    signal = {"leg_weights": {"leg1": 0.2}}
+    (driver,) = position_drivers(
+        position, {"risk_state": "DE_RISK_HALF"}, signal, states, {"ETHUSDT": (0.3, "NORMAL")}
+    )
+    assert driver.weight == pytest.approx(0.04)
+    assert driver.direction == "long" and not driver.estimated
 
 
 def test_curve_return_24h_uses_window_start_after_intraday_rally() -> None:

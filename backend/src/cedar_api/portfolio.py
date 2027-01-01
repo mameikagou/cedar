@@ -7,7 +7,7 @@ from typing import Literal
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
-from pydantic import AliasGenerator, BaseModel, ConfigDict
+from pydantic import AliasGenerator, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_snake
 
 PortfolioMode = Literal["paper", "live"]
@@ -48,8 +48,11 @@ SCHEMA_STATEMENTS = (
         mark_price DOUBLE PRECISION,
         notional DOUBLE PRECISION NOT NULL,
         unrealized_pnl DOUBLE PRECISION,
+        drivers_json JSONB NOT NULL DEFAULT '[]'::jsonb,
         PRIMARY KEY (account_id, symbol, route)
     )""",
+    """ALTER TABLE portfolio_positions
+       ADD COLUMN IF NOT EXISTS drivers_json JSONB NOT NULL DEFAULT '[]'::jsonb""",
     """CREATE TABLE IF NOT EXISTS portfolio_strategies (
         strategy_id TEXT PRIMARY KEY,
         parent_id TEXT,
@@ -122,6 +125,14 @@ class EquityPoint(PortfolioRow):
     equity: float
 
 
+class PositionDriver(BaseModel):
+    strategyId: str
+    name: str
+    weight: float
+    direction: Literal["long", "short"]
+    estimated: bool = False
+
+
 class PositionItem(PortfolioRow):
     accountId: str
     symbol: str
@@ -130,6 +141,7 @@ class PositionItem(PortfolioRow):
     markPrice: float | None
     notional: float
     unrealizedPnl: float | None
+    drivers: list[PositionDriver] = Field(default_factory=list, validation_alias="drivers_json")
 
 
 class YearlyReturn(BaseModel):
@@ -273,7 +285,12 @@ class PortfolioService:
                         strategy=strategy,
                         account=accounts[0],
                         children=strategies,
-                        positions=[pos for pos in positions if pos.symbol in strategy.symbols],
+                        positions=[
+                            pos
+                            for pos in positions
+                            if pos.symbol in strategy.symbols
+                            or any(driver.strategyId == strategy_id for driver in pos.drivers)
+                        ],
                         history=history,
                     )
                 await cursor.execute(

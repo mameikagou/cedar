@@ -32,6 +32,13 @@ const positionItemSchema = z.object({
   markPrice: z.number().nullable(),
   notional: z.number(),
   unrealizedPnl: z.number().nullable(),
+  drivers: z.array(z.object({
+    strategyId: z.string(),
+    name: z.string(),
+    weight: z.number(),
+    direction: z.enum(['long', 'short']),
+    estimated: z.boolean(),
+  })),
 })
 
 const yearlyReturnSchema = z.object({

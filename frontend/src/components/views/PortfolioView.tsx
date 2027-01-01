@@ -9,7 +9,7 @@ import { useTheme } from '@/hooks/interaction/useTheme'
 import { usePortfolioOverview, type EquityPoint } from '@/hooks/api/usePortfolio'
 import {
   changeColor, EQUITY_RANGES, filterCurveByRange, formatBeijingTime, formatMoney,
-  formatPercent, formatSignedMoney, formatSignedPercent, riskStateLabel, type EquityRange,
+  formatPercent, formatSignedMoney, formatSignedPercent, riskStateLabel, signalBadge, type EquityRange,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
 
@@ -29,12 +29,13 @@ export function PortfolioView() {
   const start = curve[0]?.equity
   const delta = point && start != null && start > 0 ? point.equity - start : null
   const metrics = account ? [
-    ['24 小时收益', formatSignedPercent(account.ret24h), changeColor(account.ret24h)],
-    ['较峰值回撤', formatPercent(account.ddFromPeak)],
+    ['24 小时收益', formatSignedPercent(account.ret24h), signalBadge(account.ret24h)],
+    ['较峰值回撤', formatPercent(account.ddFromPeak), account.ddFromPeak < 0 ? 'text-warning' : ''],
     ['维持保证金率', formatPercent(account.mmr)],
-    ['风控状态', riskStateLabel(account.riskState), account.riskState === 'NORMAL' ? 'text-accent' : 'text-error'],
+    ['风控状态', riskStateLabel(account.riskState), cn(signalBadge(account.riskState),
+      'font-sans before:size-1.5 before:rounded-full before:bg-current')],
     ['名义总敞口', formatMoney(account.grossNotional)],
-    ['净敞口', formatSignedMoney(account.netNotional)],
+    ['净敞口', formatSignedMoney(account.netNotional), changeColor(account.netNotional)],
   ] : []
 
   return (
@@ -111,10 +112,10 @@ export function PortfolioView() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-sm font-medium">净值走势</h2>
-                      {point && <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
+                      {point && <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
                         <span className="text-text-muted">{formatBeijingTime(point.ts)}</span>
                         <span>{formatMoney(point.equity)}</span>
-                        {delta != null && <span className={changeColor(delta)}>{formatSignedMoney(delta)} ({formatSignedPercent(delta / start)})</span>}
+                        {delta != null && <span className={signalBadge(delta)}>{formatSignedMoney(delta)} ({formatSignedPercent(delta / start)})</span>}
                       </p>}
                     </div>
                     <div className="flex rounded-lg bg-bg-canvas p-1">
@@ -143,7 +144,7 @@ export function PortfolioView() {
                     </div>
                     <dl className="flex flex-wrap gap-x-6 gap-y-3 text-xs sm:gap-x-10">
                       <div><dt className="text-text-muted">当前资金</dt><dd className="mt-1 font-mono text-sm">{formatMoney(strategy.allocatedCapital)}</dd></div>
-                      <div><dt className="text-text-muted">运行收益</dt><dd className={cn('mt-1 font-mono text-sm', changeColor(strategy.periodReturn))}>{formatSignedPercent(strategy.periodReturn)}</dd></div>
+                      <div><dt className="text-text-muted">运行收益</dt><dd className={cn('mt-1 font-mono text-sm', signalBadge(strategy.periodReturn))}>{formatSignedPercent(strategy.periodReturn)}</dd></div>
                       <div><dt className="text-text-muted">策略容量</dt><dd className="mt-1 text-sm">{strategy.capacityVerifiedUsd == null ? '未测定' : formatMoney(strategy.capacityVerifiedUsd)}</dd></div>
                     </dl>
                   </div>

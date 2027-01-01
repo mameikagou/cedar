@@ -22,11 +22,12 @@ from cedar_api.portfolio import (
     SCHEMA_STATEMENTS,
     HalfPeriodReturn,
     PortfolioDataError,
+    PositionDriver,
     StrategyHistory,
     YearlyReturn,
 )
 
-IMPORTER_VERSION = 2
+IMPORTER_VERSION = 3
 LOCK_KEY = 0x434544415250  # CEDARP
 DEFAULT_USDM_RUNS_DIR = Path("/srv/qrant-runs/usdm_paper")
 TAKER_FEE_ESTIMATE_RATE = 0.0005
@@ -219,9 +220,113 @@ def read_positions(src, key, account_id, marks):
     return positions, fees
 
 
+def read_attribution(src, key):
+    states = dict(
+        src.execute(
+            """SELECT slot_key, state FROM usdm_paper.slot_runtime_state
+               WHERE mode = %s AND account_tag = %s""",
+            key,
+        )
+    )
+    # 目标数量也会出现在未成交的调仓决策中，须使用下单当时的净值和风控档位。
+    rows = src.execute(
+        """WITH latest AS (
+               SELECT DISTINCT ON (symbol) symbol, mode, account_tag, recorded_ms,
+                      substring(detail from 'target_qty=([-0-9.]+)')::float8 AS qty,
+                      substring(detail from 'ref_price=([0-9.]+)')::float8 AS price
+               FROM usdm_paper.orders
+               WHERE mode = %s AND account_tag = %s AND symbol = ANY(%s)
+                 AND detail ~ 'target_qty=[-0-9.]+' AND detail ~ 'ref_price=[0-9.]+'
+               ORDER BY symbol, recorded_ms DESC, client_order_id DESC
+           )
+           SELECT symbol, qty * price / unified_equity, risk_state
+           FROM latest JOIN LATERAL (
+               SELECT unified_equity, risk_state FROM usdm_paper.equity_snapshots
+               WHERE mode = latest.mode AND account_tag = latest.account_tag
+                 AND ts_utc_ms <= latest.recorded_ms
+               ORDER BY ts_utc_ms DESC LIMIT 1
+           ) snapshot ON unified_equity > 0""",
+        (*key, list(CRYPTO)),
+    )
+    return states, {symbol: (weight, risk) for symbol, weight, risk in rows}
+
+
+def strategy_prefix(account_id: str) -> str:
+    return account_id.replace("binance-usdm-", "v31-")
+
+
+def leg_contributions(symbol, signal, states):
+    underlying = {"XAUUSDT": "GLD", "CLUSDT": "USO"}.get(symbol, symbol.removesuffix("USDT"))
+    leg21 = states.get("leg21_runtime", {})
+    sources = {
+        "leg1": states.get("leg1_runtime", {}).get("last_weights"),
+        "leg2": states.get("leg2_runtime", {}).get("raw_weights", signal.get("leg2_weights")),
+        "leg5": signal.get("leg5_weights"),
+        "leg11": states.get("leg11_runtime", {}).get("last_weights"),
+        "leg12": states.get("leg12_runtime", {}).get("last_weights"),
+        "leg20": states.get("leg20_runtime", {}).get("last_weights"),
+        "leg21": leg21.get(
+            "last_weights", leg21.get("after_close_weights", signal.get("leg21_weights"))
+        ),
+        "leg22": states.get("leg22_runtime", {}).get(
+            "after_close_weights", signal.get("leg22_weights")
+        ),
+    }
+    contributions = {}
+    for leg, raw in sources.items():
+        if raw is None:
+            continue
+        weight = raw.get(symbol, raw.get(underlying))
+        if weight is not None:
+            contributions[leg] = weight * signal["leg_weights"][leg]
+    return contributions
+
+
+def position_drivers(position, account, signal, states, targets) -> list[PositionDriver]:
+    symbol = position.symbol
+    weights = states.get("position_attribution", {}).get(symbol)
+    estimated = None
+    if weights is None:
+        risk = account["risk_state"]
+        raw = leg_contributions(symbol, signal, states)
+        scale = 0.5 if risk == "DE_RISK_HALF" else 1.0
+        weights = {leg: value * scale for leg, value in raw.items()}
+        target, order_risk = targets.get(symbol, (None, None))
+        allowed = ("NORMAL", "DE_RISK_HALF")
+        if (
+            symbol in CRYPTO
+            and risk in allowed
+            and order_risk in allowed
+            and states.get("leg1_runtime", {}).get("last_weights") is None
+            and raw.keys() == {"leg5", "leg11", "leg20"}
+        ):
+            order_scale = 0.5 if order_risk == "DE_RISK_HALF" else 1.0
+            residual = (target / order_scale - sum(raw.values())) * scale
+            if abs(residual) >= 0.005 * scale:
+                weights["leg1"] = residual
+                estimated = "leg1"
+        if symbol in V31_LEGS["leg12"][1] and "leg12" not in raw and account["equity"] > 0:
+            weights["leg12"] = position.notional / account["equity"]
+            estimated = "leg12"
+
+    prefix = strategy_prefix(position.account_id)
+    drivers = [
+        PositionDriver(
+            strategyId=f"{prefix}-{leg}",
+            name=V31_LEGS[leg][0] if leg in V31_LEGS else leg,
+            weight=weight,
+            direction="long" if weight > 0 else "short",
+            estimated=leg == estimated,
+        )
+        for leg, weight in weights.items()
+        if abs(weight) >= 0.002
+    ]
+    return sorted(drivers, key=lambda item: abs(item.weight), reverse=True)
+
+
 def strategy_rows(account, signal, history, initial_equity):
     equity = account["equity"]
-    strategy_id = account["account_id"].replace("binance-usdm-", "v31-")
+    strategy_id = strategy_prefix(account["account_id"])
     weights = signal["leg_weights"]
     multiplier = signal["port_mult"]
     symbols = sorted(set().union(*(symbols for _, symbols in V31_LEGS.values())))
@@ -334,7 +439,11 @@ def _read_usdm_source(reader_dsn: str, runs_dir: Path):
             account, curve, holdings = read_account(src, key, marks)
             accounts.append(account)
             curves.extend(row[:4] for row in curve)
-            positions.extend(holdings)
+            states, targets = read_attribution(src, key)
+            for position in holdings:
+                drivers = position_drivers(position, account, signal, states, targets)
+                drivers_json = Jsonb([item.model_dump() for item in drivers])
+                positions.append((*astuple(position), drivers_json))
             strategies.extend(
                 strategy_rows(account, signal, Jsonb(history.model_dump()), curve[0][2])
             )
@@ -345,7 +454,7 @@ def persist_portfolio(
     connection: psycopg.Connection,
     accounts: list[dict[str, Any]],
     curves: list[tuple],
-    positions: list[ComputedPosition],
+    positions: list[tuple],
     strategies: list[dict[str, Any]],
     source_summary: dict[str, Any],
 ) -> None:
@@ -379,9 +488,9 @@ def persist_portfolio(
             cursor.executemany(
                 """INSERT INTO portfolio_positions (
                        account_id, symbol, route, quantity, avg_price, mark_price, notional,
-                       unrealized_pnl
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                [astuple(position) for position in positions],
+                       unrealized_pnl, drivers_json
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                positions,
             )
             cursor.executemany(
                 """INSERT INTO portfolio_strategies (
