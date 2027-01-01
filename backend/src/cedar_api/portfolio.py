@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
-from pydantic import AliasGenerator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AliasGenerator, BaseModel, ConfigDict, Field, computed_field
 from pydantic.alias_generators import to_snake
 
 PortfolioMode = Literal["paper", "live"]
+Drawdown = Annotated[float, AfterValidator(lambda value: value or 0.0)]
 
 SCHEMA_STATEMENTS = (
     """CREATE TABLE IF NOT EXISTS portfolio_accounts (
@@ -23,7 +25,6 @@ SCHEMA_STATEMENTS = (
         equity DOUBLE PRECISION,
         peak_equity DOUBLE PRECISION,
         dd_from_peak DOUBLE PRECISION,
-        ret_24h DOUBLE PRECISION,
         mmr DOUBLE PRECISION,
         gross_notional DOUBLE PRECISION,
         net_notional DOUBLE PRECISION,
@@ -32,6 +33,17 @@ SCHEMA_STATEMENTS = (
         fee_estimated DOUBLE PRECISION,
         sampled_at TIMESTAMPTZ NOT NULL
     )""",
+    """ALTER TABLE portfolio_accounts
+       ADD COLUMN IF NOT EXISTS venue TEXT,
+       ADD COLUMN IF NOT EXISTS market_group TEXT,
+       ADD COLUMN IF NOT EXISTS calendar TEXT,
+       ADD COLUMN IF NOT EXISTS unit_nav DOUBLE PRECISION,
+       ADD COLUMN IF NOT EXISTS ret_primary DOUBLE PRECISION,
+       ADD COLUMN IF NOT EXISTS ret_primary_label TEXT,
+       ADD COLUMN IF NOT EXISTS fee_realized DOUBLE PRECISION,
+       ADD COLUMN IF NOT EXISTS stale_after_utc TIMESTAMPTZ,
+       ADD COLUMN IF NOT EXISTS snapshot_meta JSONB,
+       ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0""",
     """CREATE TABLE IF NOT EXISTS portfolio_equity_points (
         account_id TEXT NOT NULL,
         ts TIMESTAMPTZ NOT NULL,
@@ -39,6 +51,7 @@ SCHEMA_STATEMENTS = (
         risk_state TEXT NOT NULL,
         PRIMARY KEY (account_id, ts)
     )""",
+    """ALTER TABLE portfolio_equity_points ADD COLUMN IF NOT EXISTS unit_nav DOUBLE PRECISION""",
     """CREATE TABLE IF NOT EXISTS portfolio_positions (
         account_id TEXT NOT NULL,
         symbol TEXT NOT NULL,
@@ -82,6 +95,12 @@ SCHEMA_STATEMENTS = (
         source_summary JSONB NOT NULL,
         importer_version INTEGER NOT NULL
     )""",
+    """ALTER TABLE portfolio_sync
+       ADD COLUMN IF NOT EXISTS account_id TEXT,
+       ADD COLUMN IF NOT EXISTS source_as_of TIMESTAMPTZ,
+       ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ,
+       ADD COLUMN IF NOT EXISTS contract_version INTEGER""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS portfolio_sync_account ON portfolio_sync (account_id)""",
 )
 
 
@@ -89,7 +108,7 @@ class PortfolioDataError(Exception):
     pass
 
 
-class StrategyNotFoundError(Exception):
+class PortfolioNotFoundError(Exception):
     pass
 
 
@@ -107,22 +126,37 @@ class PortfolioRow(BaseModel):
 
 class AccountSummary(PortfolioRow):
     accountId: str
+    broker: str
+    venue: str | None
+    marketGroup: str | None
+    calendar: str | None
+    status: str
     name: str
     currency: str
-    equity: float
-    peakEquity: float
-    ddFromPeak: float
-    ret24h: float | None
+    equity: float | None
+    unitNav: float | None
+    peakEquity: float | None
+    ddFromPeak: Drawdown | None
+    retPrimary: float | None
+    retPrimaryLabel: str | None
     mmr: float | None
-    grossNotional: float
-    netNotional: float
+    grossNotional: float | None
+    netNotional: float | None
     riskState: str
     sampledAt: datetime
+    staleAfterUtc: datetime | None
+
+    @computed_field
+    @property
+    def stale(self) -> bool:
+        deadline = self.staleAfterUtc or self.sampledAt + timedelta(minutes=30)
+        return datetime.now(UTC) > deadline
 
 
 class EquityPoint(PortfolioRow):
     ts: datetime
     equity: float
+    unitNav: float | None
 
 
 class PositionDriver(BaseModel):
@@ -149,7 +183,7 @@ class YearlyReturn(BaseModel):
     year: int
     totalReturn: float
     sharpe: float | None = None
-    maxDrawdown: float
+    maxDrawdown: Drawdown
 
 
 class HalfPeriodReturn(BaseModel):
@@ -159,7 +193,7 @@ class HalfPeriodReturn(BaseModel):
     endDate: str
     cagr: float
     sharpe: float | None = None
-    maxDrawdown: float
+    maxDrawdown: Drawdown
 
 
 class StrategyHistory(BaseModel):
@@ -169,7 +203,7 @@ class StrategyHistory(BaseModel):
     endDate: str
     cagr: float
     sharpe: float | None = None
-    maxDrawdown: float
+    maxDrawdown: Drawdown
     yearly: list[YearlyReturn]
     halves: list[HalfPeriodReturn]
 
@@ -192,7 +226,7 @@ class StrategySummary(PortfolioRow):
 
 class PortfolioOverviewResponse(BaseModel):
     mode: PortfolioMode
-    stale: bool
+    selectedAccountId: str | None
     accounts: list[AccountSummary]
     equityCurve: list[EquityPoint]
     strategies: list[StrategySummary]
@@ -200,7 +234,6 @@ class PortfolioOverviewResponse(BaseModel):
 
 
 class StrategyDetailResponse(BaseModel):
-    stale: bool
     strategy: StrategySummary
     account: AccountSummary
     children: list[StrategySummary]
@@ -214,103 +247,103 @@ async def initialize_portfolio(pool: AsyncConnectionPool) -> None:
             await connection.execute(statement)
 
 
-def is_stale(accounts: list[AccountSummary]) -> bool:
-    cutoff = datetime.now(UTC) - timedelta(minutes=30)
-    return any(account.sampledAt < cutoff for account in accounts)
-
-
 class PortfolioService:
     def __init__(self, pool: AsyncConnectionPool):
         self.pool = pool
 
-    async def _snapshot(self, *, mode: str | None = None, strategy_id: str | None = None):
+    @asynccontextmanager
+    async def _snapshot(self):
         async with self.pool.connection() as connection, connection.transaction():
             await connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             async with connection.cursor(row_factory=dict_row) as cursor:
-                await cursor.execute("SELECT 1 FROM portfolio_sync WHERE sync_key = 'default'")
-                if not await cursor.fetchone():
-                    raise PortfolioDataError("暂无组合数据。")
-                if strategy_id is None:
-                    await cursor.execute(
-                        "SELECT * FROM portfolio_strategies WHERE mode = %s AND parent_id IS NULL "
-                        "ORDER BY sort_order, strategy_id",
-                        (mode,),
-                    )
-                else:
-                    await cursor.execute(
-                        "SELECT * FROM portfolio_strategies WHERE strategy_id = %s "
-                        "OR parent_id = %s ORDER BY sort_order",
-                        (strategy_id, strategy_id),
-                    )
-                rows = await cursor.fetchall()
-                strategies = [StrategySummary.model_validate(row) for row in rows]
-                if strategy_id is not None:
-                    target = next(
-                        (i for i, item in enumerate(strategies) if item.strategyId == strategy_id),
-                        None,
-                    )
-                    if target is None:
-                        raise StrategyNotFoundError("未找到该策略。")
-                    strategy = strategies.pop(target)
-                    history = rows[target]["history_json"]
-                    account_ids = [strategy.accountId]
-                elif not strategies:
-                    return PortfolioOverviewResponse(
-                        mode=mode,
-                        stale=False,
-                        accounts=[],
-                        strategies=[],
-                        positions=[],
-                        equityCurve=[],
-                    )
-                else:
-                    account_ids = [item.accountId for item in strategies]
-                await cursor.execute(
-                    "SELECT * FROM portfolio_accounts WHERE account_id = ANY(%s) "
-                    "ORDER BY account_id",
-                    (account_ids,),
-                )
-                accounts = [AccountSummary.model_validate(row) for row in await cursor.fetchall()]
-                if not accounts:
-                    raise PortfolioDataError("暂无账户数据。")
-                await cursor.execute(
-                    "SELECT * FROM portfolio_positions WHERE account_id = ANY(%s) "
-                    "ORDER BY abs(notional) DESC, symbol",
-                    (account_ids,),
-                )
-                positions = [PositionItem.model_validate(row) for row in await cursor.fetchall()]
-                if strategy_id is not None:
-                    return StrategyDetailResponse(
-                        stale=is_stale(accounts),
-                        strategy=strategy,
-                        account=accounts[0],
-                        children=strategies,
-                        positions=[
-                            pos
-                            for pos in positions
-                            if pos.symbol in strategy.symbols
-                            or any(driver.strategyId == strategy_id for driver in pos.drivers)
-                        ],
-                        history=history,
-                    )
-                await cursor.execute(
-                    "SELECT ts, equity FROM portfolio_equity_points WHERE account_id = ANY(%s) "
-                    "ORDER BY ts",
-                    (account_ids[:1],),
-                )
-                return PortfolioOverviewResponse(
-                    mode=mode,
-                    stale=is_stale(accounts),
-                    accounts=accounts,
-                    strategies=strategies,
-                    positions=positions,
-                    equityCurve=await cursor.fetchall(),
-                )
+                yield cursor
 
-    async def overview(self, mode: str = "paper") -> PortfolioOverviewResponse:
+    @staticmethod
+    async def _positions(cursor, account_id: str) -> list[PositionItem]:
+        await cursor.execute(
+            "SELECT * FROM portfolio_positions WHERE account_id = %s "
+            "ORDER BY abs(notional) DESC, symbol, route",
+            (account_id,),
+        )
+        return [PositionItem.model_validate(row) for row in await cursor.fetchall()]
+
+    async def overview(
+        self, mode: str = "paper", account_id: str | None = None
+    ) -> PortfolioOverviewResponse:
         if mode not in ("paper", "live"):
             raise InvalidPortfolioModeError("请选择模拟盘或实盘。")
-        return await self._snapshot(mode=mode)
+        async with self._snapshot() as cursor:
+            await cursor.execute(
+                "SELECT * FROM portfolio_accounts WHERE mode = %s ORDER BY sort_order, account_id",
+                (mode,),
+            )
+            accounts = [AccountSummary.model_validate(row) for row in await cursor.fetchall()]
+            if account_id is None:
+                account_id = next(
+                    (item.accountId for item in accounts if item.status == "active"), None
+                )
+            elif not any(item.accountId == account_id for item in accounts):
+                raise PortfolioNotFoundError("未找到该账户。")
+            if account_id is None:
+                return PortfolioOverviewResponse(
+                    mode=mode,
+                    selectedAccountId=None,
+                    accounts=accounts,
+                    strategies=[],
+                    positions=[],
+                    equityCurve=[],
+                )
+            await cursor.execute(
+                "SELECT * FROM portfolio_strategies WHERE account_id = %s AND parent_id IS NULL "
+                "ORDER BY sort_order, strategy_id",
+                (account_id,),
+            )
+            strategies = await cursor.fetchall()
+            await cursor.execute(
+                "SELECT ts, equity, unit_nav FROM portfolio_equity_points "
+                "WHERE account_id = %s ORDER BY ts",
+                (account_id,),
+            )
+            return PortfolioOverviewResponse(
+                mode=mode,
+                selectedAccountId=account_id,
+                accounts=accounts,
+                strategies=strategies,
+                equityCurve=await cursor.fetchall(),
+                positions=await self._positions(cursor, account_id),
+            )
 
     async def strategy_detail(self, strategy_id: str) -> StrategyDetailResponse:
-        return await self._snapshot(strategy_id=strategy_id)
+        async with self._snapshot() as cursor:
+            await cursor.execute(
+                "SELECT * FROM portfolio_strategies WHERE strategy_id = %s", (strategy_id,)
+            )
+            row = await cursor.fetchone()
+            if not row:
+                raise PortfolioNotFoundError("未找到该策略。")
+            strategy = StrategySummary.model_validate(row)
+            await cursor.execute(
+                "SELECT * FROM portfolio_accounts WHERE account_id = %s", (strategy.accountId,)
+            )
+            account = await cursor.fetchone()
+            if not account:
+                raise PortfolioDataError("暂无账户数据。")
+            await cursor.execute(
+                "SELECT * FROM portfolio_strategies WHERE account_id = %s AND parent_id = %s "
+                "ORDER BY sort_order, strategy_id",
+                (strategy.accountId, strategy_id),
+            )
+            children = await cursor.fetchall()
+            positions = await self._positions(cursor, strategy.accountId)
+            return StrategyDetailResponse(
+                strategy=strategy,
+                account=account,
+                children=children,
+                positions=[
+                    pos
+                    for pos in positions
+                    if pos.symbol in strategy.symbols
+                    or any(driver.strategyId == strategy_id for driver in pos.drivers)
+                ],
+                history=row["history_json"],
+            )

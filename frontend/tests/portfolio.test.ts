@@ -14,6 +14,7 @@ describe('portfolio helpers', () => {
     const points: EquityPoint[] = [0, 24, 48, 72].map((hours) => ({
       ts: new Date(base + hours * 3600_000).toISOString(),
       equity: 5000 + hours,
+      unitNav: null,
     }))
     expect(filterCurveByRange(points, '24h')).toHaveLength(2)
     expect(filterCurveByRange([points[0], points[3]], '24h')).toEqual([points[3]])

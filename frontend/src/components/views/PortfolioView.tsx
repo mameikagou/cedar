@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronRight, Moon, RefreshCw, Sun, TreePine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EquityChart } from '@/components/charts/EquityChart'
@@ -15,10 +15,12 @@ import { cn } from '@/lib/utils'
 
 export function PortfolioView() {
   const { theme, toggle } = useTheme()
-  const mode = useSearch({ strict: false }).mode === 'live' ? 'live' : 'paper'
-  const overview = usePortfolioOverview(mode)
+  const search = useSearch({ from: '/' })
+  const navigate = useNavigate({ from: '/' })
+  const mode = search.mode ?? 'paper'
+  const overview = usePortfolioOverview(mode, search.account_id)
   const { data } = overview
-  const account = data?.accounts[0]
+  const account = data?.accounts.find((item) => item.accountId === data.selectedAccountId)
   const [range, setRange] = useState<EquityRange>('all')
   const [hovered, setHovered] = useState<EquityPoint>()
   const curve = useMemo(
@@ -29,8 +31,8 @@ export function PortfolioView() {
   const start = curve[0]?.equity
   const delta = point && start != null && start > 0 ? point.equity - start : null
   const metrics = account ? [
-    ['24 小时收益', formatSignedPercent(account.ret24h), signalBadge(account.ret24h)],
-    ['较峰值回撤', formatPercent(account.ddFromPeak), account.ddFromPeak < 0 ? 'text-warning' : ''],
+    [account.retPrimaryLabel ?? '收益', formatSignedPercent(account.retPrimary), signalBadge(account.retPrimary)],
+    ['较峰值回撤', formatPercent(account.ddFromPeak), (account.ddFromPeak ?? 0) < 0 ? 'text-warning' : ''],
     ['维持保证金率', formatPercent(account.mmr)],
     ['风控状态', riskStateLabel(account.riskState), cn(signalBadge(account.riskState),
       'font-sans before:size-1.5 before:rounded-full before:bg-current')],
@@ -46,7 +48,7 @@ export function PortfolioView() {
           <Link to="/kline" className="flex min-h-11 min-w-11 items-center gap-2 text-sm text-accent lg:hidden">
             <TreePine size={20} className="hidden sm:block" />K 线
           </Link>
-          <span className="hidden text-sm text-text-secondary lg:block">币安 USD-M</span>
+          <span className="hidden text-sm text-text-secondary lg:block">组合监控</span>
           <div className="flex items-center gap-1">
             <nav aria-label="账户类型" className="flex rounded-full border border-border-subtle bg-bg-canvas p-0.5">
               {(['paper', 'live'] as const).map((item) => (
@@ -72,8 +74,16 @@ export function PortfolioView() {
             <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
               {mode === 'paper' ? '模拟盘总览' : '实盘总览'}
             </h1>
-            {account && <time className={cn('text-xs', data?.stale ? 'text-error' : 'text-text-muted')}>
-              {data?.stale ? '数据延迟 · ' : ''}截至 {formatBeijingTime(account.sampledAt)}
+            {data && data.accounts.length > 1 && (
+              <select aria-label="选择账户" className="min-h-11 max-w-full rounded-lg border border-border-subtle bg-bg-surface px-3 text-sm"
+                value={data.selectedAccountId ?? ''}
+                onChange={(event) => void navigate({ search: { ...search, account_id: event.target.value } })}>
+                {!account && <option value="" disabled>选择账户</option>}
+                {data.accounts.map((item) => <option key={item.accountId} value={item.accountId}>{item.name}</option>)}
+              </select>
+            )}
+            {account && <time className={cn('text-xs', account.stale ? 'text-error' : 'text-text-muted')}>
+              {account.stale ? '数据延迟 · ' : ''}截至 {formatBeijingTime(account.sampledAt)}
             </time>}
           </div>
           {overview.isError && (
@@ -85,7 +95,7 @@ export function PortfolioView() {
           {overview.isPending && <p role="status" className="py-16 text-center text-sm text-text-muted">正在加载组合…</p>}
           {data && !account && (
             <p className="rounded-xl border border-border-subtle bg-bg-surface py-16 text-center text-sm text-text-muted">
-              {mode === 'live' ? '暂无币安 USD-M 实盘数据' : '暂无币安 USD-M 模拟盘数据'}
+              {mode === 'live' ? '暂无实盘数据' : '暂无模拟盘数据'}
             </p>
           )}
           {data && account && (
@@ -151,7 +161,7 @@ export function PortfolioView() {
                   <ChevronRight size={18} className="shrink-0 text-accent" />
                 </Link>
               ))}
-              <Positions positions={data.positions} title="当前持仓" />
+              <Positions positions={data.positions} title="当前持仓" currency={account.currency} />
             </>
           )}
         </main>

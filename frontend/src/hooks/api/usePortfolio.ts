@@ -6,22 +6,32 @@ export type PortfolioMode = 'paper' | 'live'
 
 const accountSummarySchema = z.object({
   accountId: z.string(),
+  broker: z.string(),
+  venue: z.string().nullable(),
+  marketGroup: z.string().nullable(),
+  calendar: z.string().nullable(),
+  status: z.string(),
   name: z.string(),
   currency: z.string(),
-  equity: z.number(),
-  peakEquity: z.number(),
-  ddFromPeak: z.number(),
-  ret24h: z.number().nullable(),
+  equity: z.number().nullable(),
+  unitNav: z.number().nullable(),
+  peakEquity: z.number().nullable(),
+  ddFromPeak: z.number().nullable(),
+  retPrimary: z.number().nullable(),
+  retPrimaryLabel: z.string().nullable(),
   mmr: z.number().nullable(),
-  grossNotional: z.number(),
-  netNotional: z.number(),
+  grossNotional: z.number().nullable(),
+  netNotional: z.number().nullable(),
   riskState: z.string(),
   sampledAt: z.string().datetime({ offset: true }),
+  staleAfterUtc: z.string().datetime({ offset: true }).nullable(),
+  stale: z.boolean(),
 })
 
 const equityPointSchema = z.object({
   ts: z.string().datetime({ offset: true }),
   equity: z.number(),
+  unitNav: z.number().nullable(),
 })
 
 const positionItemSchema = z.object({
@@ -86,7 +96,7 @@ const strategySummarySchema = z.object({
 
 const overviewSchema = z.object({
   mode: z.enum(['paper', 'live']),
-  stale: z.boolean(),
+  selectedAccountId: z.string().nullable(),
   accounts: z.array(accountSummarySchema),
   equityCurve: z.array(equityPointSchema),
   strategies: z.array(strategySummarySchema),
@@ -94,7 +104,6 @@ const overviewSchema = z.object({
 })
 
 const strategyDetailSchema = z.object({
-  stale: z.boolean(),
   strategy: strategySummarySchema,
   account: accountSummarySchema,
   children: z.array(strategySummarySchema),
@@ -106,11 +115,11 @@ export type EquityPoint = z.infer<typeof equityPointSchema>
 export type PositionItem = z.infer<typeof positionItemSchema>
 export type StrategyDetail = z.infer<typeof strategyDetailSchema>
 
-export function usePortfolioOverview(mode: PortfolioMode) {
+export function usePortfolioOverview(mode: PortfolioMode, accountId?: string) {
   return useQuery({
-    queryKey: ['portfolio', 'overview', mode],
+    queryKey: ['portfolio', 'overview', mode, accountId],
     queryFn: async ({ signal }) =>
-      overviewSchema.parse(await apiGet('/portfolio/overview', { mode }, signal)),
+      overviewSchema.parse(await apiGet('/portfolio/overview', { mode, account_id: accountId }, signal)),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
     retry: 1,

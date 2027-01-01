@@ -36,7 +36,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
               <ArrowLeft size={18} />返回组合
             </Link>
           ) : (
-            <Link to="/" search={strategy?.mode === 'live' ? { mode: 'live' } : {}} className={backClass}>
+            <Link to="/" search={{ mode: strategy?.mode === 'live' ? 'live' : undefined, account_id: strategy?.accountId }} className={backClass}>
               <ArrowLeft size={18} />返回总览
             </Link>
           )}
@@ -58,7 +58,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
               <section className="rounded-xl border border-border-subtle bg-bg-surface p-4 sm:p-6">
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-text-muted">
                   <span>{data.account.name}</span>
-                  <time className={cn(data.stale && 'text-error')}>{data.stale ? '数据延迟 · ' : ''}截至 {formatBeijingTime(data.account.sampledAt)}</time>
+                  <time className={cn(data.account.stale && 'text-error')}>{data.account.stale ? '数据延迟 · ' : ''}截至 {formatBeijingTime(data.account.sampledAt)}</time>
                 </div>
                 <h1 className="mt-3 font-serif text-2xl font-medium sm:text-3xl">{strategy.name}</h1>
                 <dl className={cn('mt-5 grid grid-cols-2 gap-4 text-xs text-text-muted', !parent && 'sm:grid-cols-4')}>
@@ -151,7 +151,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                   </div>
                 </section>
               )}
-              <Positions positions={data.positions} activeStrategyId={parent ? strategy.strategyId : undefined}
+              <Positions positions={data.positions} currency={data.account.currency} activeStrategyId={parent ? strategy.strategyId : undefined}
                 title={parent ? '组合中相关合约的持仓' : '组合持仓'} />
             </>
           )}

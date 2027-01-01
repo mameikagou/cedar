@@ -9,13 +9,14 @@ const labels = ['合约', '决策策略', '持仓量', '开仓均价', '标记�
 interface Props {
   positions: PositionItem[]
   title: string
+  currency: string
   activeStrategyId?: string
 }
 
-export function Positions({ positions, title, activeStrategyId }: Props) {
+export function Positions({ positions, title, currency, activeStrategyId }: Props) {
   return (
     <section aria-label={title} className="@container space-y-3">
-      <h2 className="text-sm font-medium">{title} · USDT</h2>
+      <h2 className="text-sm font-medium">{title} · {currency}</h2>
       <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-bg-surface">
         {!positions.length && <p className="p-6 text-center text-sm text-text-muted">暂无持仓</p>}
         {positions.length > 0 && (
@@ -28,8 +29,8 @@ export function Positions({ positions, title, activeStrategyId }: Props) {
           const values = [
             [formatSignedMoney(quantity, undefined, 4), changeColor(quantity)],
             [formatMoney(avgPrice, undefined, 4)],
-            [markPrice == null && quantity !== 0
-              ? <span className="text-text-muted" title="暂无实时标记价，按最新订单参考价估算名义敞口">参考 {formatMoney(notional / quantity)}</span>
+            [markPrice == null && quantity !== 0 && notional !== 0
+              ? <span className="text-text-muted">参考 {formatMoney(Math.abs(notional / quantity))}</span>
               : formatMoney(markPrice, undefined, 4)],
             [formatSignedMoney(notional), changeColor(notional)],
             [formatSignedMoney(unrealizedPnl), cn('font-semibold', changeColor(unrealizedPnl))],
@@ -49,12 +50,13 @@ export function Positions({ positions, title, activeStrategyId }: Props) {
                 <dd className="flex flex-wrap gap-1.5">
                   {!drivers.length && <span className="text-text-muted">暂无策略归因</span>}
                   {drivers.map((driver, index) => {
+                    const signedWeight = driver.direction === 'short' ? -Math.abs(driver.weight) : Math.abs(driver.weight)
                     const chip = (
-                      <span className={cn(signalBadge(driver.weight), 'tabular-nums',
+                      <span className={cn(signalBadge(signedWeight), 'tabular-nums',
                         index > 0 && 'bg-transparent font-normal',
                         activeStrategyId === driver.strategyId && 'ring-2 ring-accent ring-offset-1 ring-offset-bg-surface')}>
                         {driver.name}
-                        <span className="font-mono">{driver.estimated && '约'}{formatSignedPercent(driver.weight, 1)}</span>
+                        <span className="font-mono">{driver.estimated && '约'}{formatSignedPercent(signedWeight, 1)}</span>
                       </span>
                     )
                     return (
