@@ -148,7 +148,7 @@ def test_http_market_reads_only_product_database(monkeypatch):
         import_market, "resolve_version", lambda *_: pytest.fail("API queried source")
     )
     result = asyncio.run(MarketService(db).snapshot())
-    assert result.source == "analyze2quant 数据湖"
+    assert result.sourceDataset == "a_share.daily_1d"
     assert result.candles[-1].volume == 225824688
     assert "READ ONLY" in db.queries[0]
     assert all("api.dataset" not in query for query in db.queries)
@@ -156,7 +156,7 @@ def test_http_market_reads_only_product_database(monkeypatch):
 
 
 def test_missing_database_data_never_triggers_import():
-    with pytest.raises(MarketDataError, match="尚未导入"):
+    with pytest.raises(MarketDataError, match="暂无招商南油行情"):
         asyncio.run(MarketService(Connection(None)).snapshot())
 
 
@@ -165,7 +165,7 @@ def test_api_missing_configuration_is_explicit(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/api/market/kline")
     assert response.status_code == 503
-    assert "数据库尚未配置" in response.json()["detail"]
+    assert response.json()["detail"] == "行情暂时不可用。"
 
 
 def test_ohlcv_rejects_non_finite_price():

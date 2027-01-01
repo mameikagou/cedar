@@ -18,7 +18,7 @@ interface Props {
 }
 const periods: { value: Period; label: string }[] = [{ value: 'day', label: '日 K' }, { value: 'week', label: '周 K' }, { value: 'month', label: '月 K' }]
 const ranges: ChartRange[] = ['1M', '3M', '6M', 'ALL']
-const segment = 'min-h-11 min-w-11 rounded-md px-3 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent'
+const segment = 'min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-3 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent'
 export function ChartToolbar(props: Props) {
   return (
     <div className="flex flex-col gap-2 border-b border-border-subtle px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -26,7 +26,6 @@ export function ChartToolbar(props: Props) {
         <div className="flex rounded-lg bg-bg-canvas p-1" role="group" aria-label="K 线周期">
           {periods.map(({ value, label }) => <button key={value} type="button" aria-pressed={props.period === value} onClick={() => props.setPeriod(value)} className={cn(segment, props.period === value ? 'bg-bg-selected font-medium text-accent' : 'text-text-muted hover:bg-bg-hover')}>{label}</button>)}
         </div>
-        <span className="border-l border-border-subtle pl-3 text-xs text-text-muted">不复权</span>
       </div>
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
         <div role="group" aria-label="时间范围" className="mr-auto flex sm:mr-2">

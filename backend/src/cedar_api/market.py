@@ -62,7 +62,6 @@ class Candle(BaseModel):
 class MarketSnapshot(BaseModel):
     symbol: str = SYMBOL
     name: str = "招商南油"
-    source: str = "analyze2quant 数据湖"
     sourceDataset: str
     sourceVersion: str
     sourcePublishedAt: datetime
@@ -101,7 +100,7 @@ class MarketService:
                     )
                 ).fetchone()
                 if not metadata:
-                    raise MarketDataError("招商南油行情尚未导入 Cedar 数据库，请运行行情导入任务。")
+                    raise MarketDataError("暂无招商南油行情。")
                 rows = await (
                     await connection.execute(
                         f"SELECT {COLUMNS} FROM market_daily WHERE symbol = %s ORDER BY trade_date",
@@ -109,7 +108,7 @@ class MarketService:
                     )
                 ).fetchall()
         if not rows:
-            raise MarketDataError("Cedar 数据库中缺少招商南油日线。")
+            raise MarketDataError("暂无招商南油日线。")
         keys = [
             "time",
             "open",

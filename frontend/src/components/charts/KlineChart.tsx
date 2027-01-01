@@ -46,7 +46,7 @@ export const KlineChart = forwardRef<KlineChartHandle, Props>(function KlineChar
     const colors = chartColors(element)
     const api = createChart(element, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: colors.background }, textColor: colors.text, fontFamily: colors.font, fontSize: 11, attributionLogo: true, panes: { separatorColor: colors.grid, separatorHoverColor: colors.crosshair } },
+      layout: { background: { type: ColorType.Solid, color: colors.background }, textColor: colors.text, fontFamily: colors.font, fontSize: 11, attributionLogo: false, panes: { separatorColor: colors.grid, separatorHoverColor: colors.crosshair } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderVisible: false, minimumWidth: 58 },
       timeScale: { borderVisible: false, rightOffset: 4, minBarSpacing: 0.1, fixLeftEdge: true, timeVisible: false, lockVisibleTimeRangeOnResize: true },
@@ -105,5 +105,5 @@ export const KlineChart = forwardRef<KlineChartHandle, Props>(function KlineChar
     api.timeScale().setVisibleLogicalRange({ from: Math.max(0, index === -1 ? 0 : index) - 1, to: bars.length + 3 })
   }, [bars, range])
 
-  return <div ref={container} data-testid="kline-canvas" role="img" aria-label="招商南油真实 K 线与成交量，支持缩放、拖动和十字光标" className="h-(--kline-height-mobile) w-full min-w-0 sm:h-(--kline-height) group-[:fullscreen]/chart:h-[calc(100dvh-240px)]" />
+  return <div ref={container} data-testid="kline-canvas" role="img" aria-label="招商南油 K 线与成交量" className="h-(--kline-height-mobile) w-full min-w-0 sm:h-(--kline-height) group-[:fullscreen]/chart:h-[calc(100dvh-240px)]" />
 })

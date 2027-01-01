@@ -1,10 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useKline } from '@/hooks/api/useKline'
-import { KlineView } from '@/components/views/KlineView'
-export const Route = createFileRoute('/')({ component: HomePage })
-function HomePage() {
-  const market = useKline()
-  return (
-    <KlineView snapshot={market.data} loading={market.isPending} refreshing={market.isFetching} error={market.error?.message} onRefresh={() => { void market.refetch() }} />
-  )
-}
+import { PortfolioView } from '@/components/views/PortfolioView'
+
+export const Route = createFileRoute('/')({
+  validateSearch: (search): { mode?: 'live' } => search.mode === 'live' ? { mode: 'live' } : {},
+  component: PortfolioView,
+})

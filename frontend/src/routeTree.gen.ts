@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as KlineRouteImport } from './routes/kline'
+import { Route as PortfolioStrategyIdRouteImport } from './routes/portfolio/$strategyId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KlineRoute = KlineRouteImport.update({
+  id: '/kline',
+  path: '/kline',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortfolioStrategyIdRoute = PortfolioStrategyIdRouteImport.update({
+  id: '/portfolio/$strategyId',
+  path: '/portfolio/$strategyId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/kline': typeof KlineRoute
+  '/portfolio/$strategyId': typeof PortfolioStrategyIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/kline': typeof KlineRoute
+  '/portfolio/$strategyId': typeof PortfolioStrategyIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/kline': typeof KlineRoute
+  '/portfolio/$strategyId': typeof PortfolioStrategyIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/kline' | '/portfolio/$strategyId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/kline' | '/portfolio/$strategyId'
+  id: '__root__' | '/' | '/kline' | '/portfolio/$strategyId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  KlineRoute: typeof KlineRoute
+  PortfolioStrategyIdRoute: typeof PortfolioStrategyIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/kline': {
+      id: '/kline'
+      path: '/kline'
+      fullPath: '/kline'
+      preLoaderRoute: typeof KlineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portfolio/$strategyId': {
+      id: '/portfolio/$strategyId'
+      path: '/portfolio/$strategyId'
+      fullPath: '/portfolio/$strategyId'
+      preLoaderRoute: typeof PortfolioStrategyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  KlineRoute: KlineRoute,
+  PortfolioStrategyIdRoute: PortfolioStrategyIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

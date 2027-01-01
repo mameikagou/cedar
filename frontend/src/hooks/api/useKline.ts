@@ -8,7 +8,7 @@ const candleSchema = z.object({
   pctChange: z.number().nullable(), volume: z.number().nonnegative(), amount: z.number().nonnegative().nullable(),
 })
 const snapshotSchema = z.object({
-  symbol: z.literal('601975.SH'), name: z.string(), source: z.literal('analyze2quant 数据湖'), sourceDataset: z.string(), sourceVersion: z.string().uuid(), sourcePublishedAt: z.string().datetime({ offset: true }),
+  symbol: z.literal('601975.SH'), name: z.string(),
   adjustment: z.literal('none'), currency: z.literal('CNY'), volumeUnit: z.literal('share'),
   amountUnit: z.literal('CNY'), latestTradingDate: dateSchema, syncedAt: z.string().datetime({ offset: true }),
   stale: z.boolean(), candles: z.array(candleSchema).min(1),

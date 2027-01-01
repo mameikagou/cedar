@@ -1,28 +1,51 @@
-import { ChartCandlestick, ChevronRight, Database, Ship, TreePine } from 'lucide-react'
+import { Link, useRouterState } from '@tanstack/react-router'
+import { BriefcaseBusiness, ChartCandlestick, ChevronRight, TreePine } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
 export function WorkspaceSidebar() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const isKline = pathname.startsWith('/kline')
+  const isPortfolio = !isKline
+
   return (
-    <aside aria-label="研究空间" className="fixed inset-y-0 left-0 z-20 hidden w-(--workspace-sidebar-width) flex-col border-r border-border-subtle bg-bg-surface px-4 py-7 lg:flex">
-      <a href="/" className="mb-10 flex min-h-11 items-center gap-3 px-2 text-accent">
+    <aside
+      aria-label="导航栏"
+      className="fixed inset-y-0 left-0 z-20 hidden w-(--workspace-sidebar-width) flex-col border-r border-border-subtle bg-bg-surface px-4 py-7 lg:flex"
+    >
+      <Link to="/" className="mb-10 flex min-h-11 items-center gap-3 px-2 text-accent">
         <TreePine size={30} strokeWidth={1.5} />
-        <span><span className="block text-lg font-semibold tracking-[.18em]">CEDAR</span><span className="mt-1 block text-[11px] tracking-wider text-text-muted">公司研究工作台</span></span>
-      </a>
-      <p className="px-3 text-[10px] font-medium tracking-widest text-text-muted">WORKSPACE / 研究空间</p>
-      <a href="#price-chart" aria-current="page" className="mt-4 flex min-h-11 items-center gap-3 rounded-lg border-l-2 border-accent bg-bg-selected px-3 text-sm font-medium text-accent">
-        <ChartCandlestick size={18} />K 线研究<ChevronRight size={14} className="ml-auto" />
-      </a>
-      <div className="my-7 border-t border-border-subtle" />
-      <p className="px-3 text-[10px] font-medium tracking-widest text-text-muted">当前公司 / 01</p>
-      <div className="mt-4 rounded-xl border border-border-subtle bg-bg-canvas p-4">
-        <div className="mb-3 flex items-center gap-2 text-xs text-accent"><Ship size={14} />油轮运输</div>
-        <p className="text-sm font-medium">招商南油</p>
-        <p className="mt-1 font-mono text-xs text-text-muted">601975.SH</p>
-        <div className="mt-4 flex items-center gap-2 border-t border-border-subtle pt-3 text-[11px] text-text-muted"><span className="size-1.5 rounded-full bg-accent" />A 股 · 历史日线</div>
-      </div>
-      <div className="mt-auto px-2 pt-8 text-xs text-text-muted">
-        <p className="flex items-center gap-2"><Database size={14} />Cedar 行情数据库</p>
-        <p className="mt-2 text-[11px] leading-relaxed">从价格开始，回到研究现场。</p>
-        <div className="mt-5 border-t border-border-subtle pt-5 text-[10px] tracking-widest">CEDAR / RESEARCH 01</div>
-      </div>
+        <span className="text-lg font-semibold tracking-[.18em]">CEDAR</span>
+      </Link>
+      <nav aria-label="主导航" className="flex flex-col gap-1.5">
+        <Link
+          to="/"
+          aria-current={isPortfolio ? 'page' : undefined}
+          className={cn(
+            'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors',
+            isPortfolio
+              ? 'border-l-2 border-accent bg-bg-selected font-medium text-accent'
+              : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary',
+          )}
+        >
+          <BriefcaseBusiness size={18} />
+          模拟与实盘
+          <ChevronRight size={14} className="ml-auto" />
+        </Link>
+        <Link
+          to="/kline"
+          aria-current={isKline ? 'page' : undefined}
+          className={cn(
+            'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors',
+            isKline
+              ? 'border-l-2 border-accent bg-bg-selected font-medium text-accent'
+              : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary',
+          )}
+        >
+          <ChartCandlestick size={18} />
+          K 线研究
+          <ChevronRight size={14} className="ml-auto" />
+        </Link>
+      </nav>
     </aside>
   )
 }

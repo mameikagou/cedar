@@ -23,6 +23,15 @@ from cedar_api.earnings import (
     initialize_earnings,
 )
 from cedar_api.market import MarketDataError, MarketService, MarketSnapshot, initialize_market
+from cedar_api.portfolio import (
+    InvalidPortfolioModeError,
+    PortfolioDataError,
+    PortfolioOverviewResponse,
+    PortfolioService,
+    StrategyDetailResponse,
+    StrategyNotFoundError,
+    initialize_portfolio,
+)
 
 
 @asynccontextmanager
@@ -32,6 +41,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.db_pool = None
         application.state.market = None
         application.state.earnings = None
+        application.state.portfolio = None
         yield
         return
     async with AsyncConnectionPool(
@@ -45,9 +55,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     ) as pool:
         await pool.wait(timeout=10)
         application.state.db_pool = pool
-        await asyncio.gather(initialize_market(pool), initialize_earnings(pool))
+        await asyncio.gather(
+            initialize_market(pool),
+            initialize_earnings(pool),
+            initialize_portfolio(pool),
+        )
         application.state.earnings = EarningsService(pool)
         application.state.market = MarketService(pool)
+        application.state.portfolio = PortfolioService(pool)
         yield
 
 
@@ -69,13 +84,13 @@ def health() -> HealthResponse:
 async def kline(request: Request) -> MarketSnapshot:
     service = request.app.state.market
     if service is None:
-        raise HTTPException(status_code=503, detail="行情数据库尚未配置。")
+        raise HTTPException(status_code=503, detail="行情暂时不可用。")
     try:
         return await service.snapshot()
     except MarketDataError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
     except (psycopg.Error, PoolTimeout):
-        raise HTTPException(status_code=503, detail="行情数据库暂时不可用。") from None
+        raise HTTPException(status_code=503, detail="行情暂时不可用。") from None
 
 
 async def earnings_service(request: Request) -> AsyncIterator[EarningsService]:
@@ -114,6 +129,41 @@ async def earnings_overview(
 @app.get("/api/earnings/{symbol}", tags=["earnings"])
 async def earnings_detail(symbol: str, service: EarningsDependency) -> EarningsSymbolDetailResponse:
     return await service.symbol_detail(symbol)
+
+
+async def portfolio_service(request: Request) -> AsyncIterator[PortfolioService]:
+    service = request.app.state.portfolio
+    if service is None:
+        raise HTTPException(status_code=503, detail="组合数据暂时不可用。")
+    try:
+        yield service
+    except InvalidPortfolioModeError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except StrategyNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except PortfolioDataError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except (psycopg.Error, PoolTimeout):
+        raise HTTPException(status_code=503, detail="组合数据暂时不可用。") from None
+
+
+PortfolioDependency = Annotated[PortfolioService, Depends(portfolio_service)]
+
+
+@app.get("/api/portfolio/overview", tags=["portfolio"])
+async def portfolio_overview(
+    service: PortfolioDependency,
+    mode: str = "paper",
+) -> PortfolioOverviewResponse:
+    return await service.overview(mode=mode)
+
+
+@app.get("/api/portfolio/strategies/{strategy_id}", tags=["portfolio"])
+async def portfolio_strategy_detail(
+    strategy_id: str,
+    service: PortfolioDependency,
+) -> StrategyDetailResponse:
+    return await service.strategy_detail(strategy_id)
 
 
 @app.get("/api/ready", tags=["health"])

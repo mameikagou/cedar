@@ -1,4 +1,7 @@
 :root {
+  --chart-equity: var(--accent-primary);
+  --chart-equity-top: rgba(68, 120, 90, 0.22);
+  --chart-equity-bottom: rgba(68, 120, 90, 0.02);
   --chart-background: var(--bg-surface);
   --chart-text: var(--text-muted);
   --chart-grid: var(--border-subtle);
@@ -10,6 +13,10 @@
   --chart-ma-5: var(--indicator-short);
   --chart-ma-10: var(--indicator-medium);
   --chart-ma-20: var(--indicator-long);
+}
+.dark {
+  --chart-equity-top: rgba(145, 176, 255, 0.22);
+  --chart-equity-bottom: rgba(145, 176, 255, 0.02);
 }
 [data-market='cn'] {
   --chart-up: var(--market-negative);
