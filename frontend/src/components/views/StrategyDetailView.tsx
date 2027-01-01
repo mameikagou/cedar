@@ -6,7 +6,7 @@ import { Positions } from '@/components/portfolio/Positions'
 import { useTheme } from '@/hooks/interaction/useTheme'
 import type { StrategyDetail } from '@/hooks/api/usePortfolio'
 import {
-  changeColor, formatBeijingTime, formatMoney, formatPercent, formatSignedPercent,
+  changeColor, formatBeijingTime, formatMoney, formatNormalizedWeights, formatPercent, formatSignedPercent,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +23,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
   const strategy = data?.strategy
   const history = data?.history
   const parent = strategy?.parentId
+  const weights = formatNormalizedWeights(data?.children.map((child) => child.budgetWeight) ?? [])
   const backClass = 'flex min-h-11 items-center gap-2 text-sm text-text-secondary hover:text-accent'
 
   return (
@@ -128,12 +129,12 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                 <section className="space-y-3">
                   <h2 className="text-sm font-medium">策略分配</h2>
                   <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-bg-surface">
-                    {data.children.map((child) => (
+                    {data.children.map((child, index) => (
                       <Link key={child.strategyId} to="/portfolio/$strategyId" params={{ strategyId: child.strategyId }}
                         className="flex items-center gap-2 px-4 py-3.5 hover:bg-bg-hover">
                         <span className="flex-1 text-sm font-medium">{child.name}</span>
                         <span className="space-y-1 text-right font-mono text-xs tabular-nums">
-                          <span className="block">权重 {formatPercent(child.budgetWeight)}</span>
+                          <span className="block">权重 {weights[index]}</span>
                           <span className="block text-text-muted">目标 {formatMoney(child.targetNotional, child.currency)}</span>
                         </span>
                         <ChevronRight size={15} className="shrink-0 text-text-muted" />

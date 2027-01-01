@@ -20,7 +20,7 @@ export function Positions({ positions, title }: { positions: PositionItem[]; tit
           const values = [
             symbol, formatSignedMoney(quantity, undefined, 4), formatMoney(avgPrice, undefined, 4),
             markPrice == null && quantity !== 0
-              ? '参考 ' + formatMoney(notional / quantity)
+              ? <span className="text-text-muted" title="暂无实时标记价，按最新订单参考价估算名义敞口">参考 {formatMoney(notional / quantity)}</span>
               : formatMoney(markPrice, undefined, 4),
             formatSignedMoney(notional), formatSignedMoney(unrealizedPnl),
           ]

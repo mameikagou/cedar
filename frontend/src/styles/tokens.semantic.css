@@ -9,6 +9,8 @@
   --text-primary: var(--cedar-ink);
   --text-secondary: var(--cedar-muted);
   --text-muted: var(--cedar-muted);
+  --text-positive: var(--cedar-green);
+  --text-negative: var(--cedar-red);
   --text-inverse: var(--cedar-surface);
   --border-subtle: var(--cedar-line);
   --accent-primary: var(--cedar-green);
@@ -35,6 +37,8 @@
   --text-primary: var(--navy-50);
   --text-secondary: var(--navy-200);
   --text-muted: var(--navy-400);
+  --text-positive: var(--green-500);
+  --text-negative: var(--cedar-red-light);
   --border-subtle: var(--navy-700);
   --accent-primary: var(--blue-300);
   --accent-error: var(--cedar-red-light);

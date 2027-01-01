@@ -37,6 +37,22 @@ export function formatPercent(value: number | null | undefined, digits = 2): str
   return `${(value * 100).toFixed(digits)}%`
 }
 
+export function formatNormalizedWeights(weights: readonly (number | null)[], digits = 2): string[] {
+  const sum = weights.reduce<number>((total, weight) => total + (weight ?? 0), 0)
+  if (!weights.every((weight) => weight != null) || Math.abs(sum - 1) >= 1e-4) {
+    return weights.map((weight) => formatPercent(weight, digits))
+  }
+  // 先向下取整，再按余数从大到小分配剩余的百分比末位。
+  const units = 100 * 10 ** digits
+  const quotas = weights.map((weight) => weight / sum * units)
+  const rounded = quotas.map(Math.floor)
+  const remaining = units - rounded.reduce((total, value) => total + value, 0)
+  const order = quotas.map((quota, index) => ({ index, remainder: quota - rounded[index] }))
+    .sort((a, b) => b.remainder - a.remainder)
+  for (const { index } of order.slice(0, remaining)) rounded[index]++
+  return rounded.map((value) => formatPercent(value / units, digits))
+}
+
 export function formatSignedPercent(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return '—'
   const pct = value * 100
@@ -66,5 +82,5 @@ export function riskStateLabel(state: string): string {
 
 export function changeColor(value: number | null | undefined) {
   if (!value) return 'text-text-muted'
-  return value > 0 ? 'text-(--chart-up)' : 'text-(--chart-down)'
+  return value > 0 ? 'text-(--text-positive)' : 'text-(--text-negative)'
 }

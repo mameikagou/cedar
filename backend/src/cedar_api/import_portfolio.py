@@ -8,7 +8,7 @@ import json
 import logging
 import math
 from dataclasses import astuple, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from statistics import mean, stdev
@@ -257,6 +257,16 @@ def strategy_rows(account, signal, history, initial_equity):
         }
 
 
+def curve_return_24h(curve: list[tuple]) -> float | None:
+    # 与 24H 图使用同一条采样曲线，起点包含窗口边界。
+    _, latest, equity, *_ = curve[-1]
+    cutoff = latest - timedelta(hours=24)
+    for _, timestamp, base_equity, *_ in curve:
+        if timestamp >= cutoff and base_equity is not None and base_equity > 0:
+            return equity / base_equity - 1.0
+    return None
+
+
 def read_account(src, key, marks):
     raw_mode, tag = key
     account_id = f"binance-usdm-{raw_mode}"
@@ -272,11 +282,11 @@ def read_account(src, key, marks):
                FROM usdm_paper.equity_snapshots WHERE mode = %s AND account_tag = %s
            )
            SELECT %s::text, to_timestamp(ts_utc_ms / 1000.0), unified_equity, risk_state,
-                  peak_equity, dd_from_peak, ret_24h, mmr
+                  peak_equity, dd_from_peak, mmr
            FROM samples WHERE seq = 1 OR ts_utc_ms = latest ORDER BY ts_utc_ms""",
         (*key, account_id),
     ).fetchall()
-    _, sampled, equity, risk, peak, drawdown, ret, mmr = curve[-1]
+    _, sampled, equity, risk, peak, drawdown, mmr = curve[-1]
     positions, fees = read_positions(src, key, account_id, marks)
     funding = src.execute(
         """SELECT coalesce(sum(amount), 0) FROM usdm_paper.shadow_funding_events
@@ -290,7 +300,7 @@ def read_account(src, key, marks):
         "equity": equity,
         "peak_equity": peak,
         "dd_from_peak": drawdown,
-        "ret_24h": ret,
+        "ret_24h": curve_return_24h(curve),
         "mmr": mmr,
         "risk_state": risk,
         "sampled_at": sampled,

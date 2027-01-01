@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   filterCurveByRange,
   formatMoney,
+  formatNormalizedWeights,
   formatSignedPercent,
   riskStateLabel,
 } from '../src/lib/portfolio'
@@ -17,6 +18,18 @@ describe('portfolio helpers', () => {
     expect(filterCurveByRange(points, '24h')).toHaveLength(2)
     expect(filterCurveByRange([points[0], points[3]], '24h')).toEqual([points[3]])
     expect(filterCurveByRange(points, 'all')).toHaveLength(4)
+  })
+
+  test('displays the eight strategy weights as exactly 100.00% by largest remainder', () => {
+    const weights = [
+      0.07266842020889878, 0.255330037836208, 0.04900022704311095, 0.08435093532766812,
+      0.125, 0.18865037958411415, 0.125, 0.1,
+    ]
+    expect(formatNormalizedWeights(weights)).toEqual([
+      '7.27%', '25.53%', '4.90%', '8.44%', '12.50%', '18.86%', '12.50%', '10.00%',
+    ])
+    expect(formatNormalizedWeights([0.6, null, 0.4])).toEqual(['60.00%', '—', '40.00%'])
+    expect(formatNormalizedWeights([0.5, 0.3])).toEqual(['50.00%', '30.00%'])
   })
 
   test('formats signed percentages, money and risk states', () => {

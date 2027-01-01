@@ -1,5 +1,5 @@
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -7,10 +7,20 @@ from fastapi.testclient import TestClient
 
 from cedar_api.import_portfolio import (
     build_history_from_benchmark_csv,
+    curve_return_24h,
     replay_real_positions,
 )
 from cedar_api.main import app
 from cedar_api.portfolio import PortfolioService
+
+
+def test_curve_return_24h_uses_window_start_after_intraday_rally() -> None:
+    latest = datetime(2027, 1, 1, tzinfo=UTC)
+    curve = [
+        ("demo", latest - timedelta(hours=hours), equity)
+        for hours, equity in [(25, 90), (24, 100), (6, 110), (0, 108)]
+    ]
+    assert curve_return_24h(curve) == pytest.approx(0.08)
 
 
 def test_replay_real_positions_handles_flip_partial_close_and_fees() -> None:
