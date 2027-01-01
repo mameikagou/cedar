@@ -3,8 +3,10 @@ import {
   AreaSeries,
   ColorType,
   CrosshairMode,
+  LineStyle,
   createChart,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type Time,
   type UTCTimestamp,
@@ -16,12 +18,14 @@ interface Props {
   points: readonly EquityPoint[]
   theme: 'light' | 'dark'
   onHover: (point?: EquityPoint) => void
+  peak?: number | null
 }
 
-export function EquityChart({ points, theme, onHover }: Props) {
+export function EquityChart({ points, theme, onHover, peak }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
   const area = useRef<ISeriesApi<'Area'> | null>(null)
+  const peakLine = useRef<IPriceLine | null>(null)
   const pointBySec = useRef<Map<number, EquityPoint>>(new Map())
 
   useEffect(() => {
@@ -72,6 +76,7 @@ export function EquityChart({ points, theme, onHover }: Props) {
       api.remove()
       chart.current = null
       area.current = null
+      peakLine.current = null
     }
   }, [onHover])
 
@@ -118,7 +123,21 @@ export function EquityChart({ points, theme, onHover }: Props) {
     pointBySec.current = lookup
     series.setData(data)
     api.timeScale().fitContent()
-  }, [points, theme])
+    if (peakLine.current) {
+      series.removePriceLine(peakLine.current)
+      peakLine.current = null
+    }
+    if (peak != null && Number.isFinite(peak)) {
+      peakLine.current = series.createPriceLine({
+        price: peak,
+        color: readChartToken('--chart-equity-peak', element),
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+        title: '',
+      })
+    }
+  }, [points, theme, peak])
 
   return (
     <div

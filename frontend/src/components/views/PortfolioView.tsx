@@ -1,22 +1,32 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ChevronRight, Moon, RefreshCw, Sun, TreePine } from 'lucide-react'
+import { Link, useSearch } from '@tanstack/react-router'
+import { Moon, RefreshCw, Sun, TreePine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DrawdownChart } from '@/components/charts/DrawdownChart'
 import { EquityChart } from '@/components/charts/EquityChart'
 import { WorkspaceSidebar } from '@/components/kline/WorkspaceSidebar'
+import { AccountMetrics } from '@/components/portfolio/AccountMetrics'
+import { AccountTabs } from '@/components/portfolio/AccountTabs'
+import { ExposureCard } from '@/components/portfolio/ExposureCard'
 import { Positions } from '@/components/portfolio/Positions'
+import { StrategyEntry } from '@/components/portfolio/StrategyEntry'
 import { useTheme } from '@/hooks/interaction/useTheme'
 import { usePortfolioOverview, type EquityPoint } from '@/hooks/api/usePortfolio'
 import {
-  changeColor, EQUITY_RANGES, filterCurveByRange, formatBeijingTime, formatMoney,
-  formatPercent, formatSignedMoney, formatSignedPercent, riskStateLabel, signalBadge, type EquityRange,
+  EQUITY_RANGES,
+  filterCurveByRange,
+  formatBeijingTime,
+  formatMoney,
+  formatSignedMoney,
+  formatSignedPercent,
+  signalBadge,
+  type EquityRange,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
 
 export function PortfolioView() {
   const { theme, toggle } = useTheme()
   const search = useSearch({ from: '/' })
-  const navigate = useNavigate({ from: '/' })
   const mode = search.mode ?? 'paper'
   const overview = usePortfolioOverview(mode, search.account_id)
   const { data } = overview
@@ -30,15 +40,6 @@ export function PortfolioView() {
   const point = hovered && curve.includes(hovered) ? hovered : curve.at(-1)
   const start = curve[0]?.equity
   const delta = point && start != null && start > 0 ? point.equity - start : null
-  const metrics = account ? [
-    [account.retPrimaryLabel ?? '收益', formatSignedPercent(account.retPrimary), signalBadge(account.retPrimary)],
-    ['较峰值回撤', formatPercent(account.ddFromPeak), (account.ddFromPeak ?? 0) < 0 ? 'text-warning' : ''],
-    ['维持保证金率', formatPercent(account.mmr)],
-    ['风控状态', riskStateLabel(account.riskState), cn(signalBadge(account.riskState),
-      'font-sans before:size-1.5 before:rounded-full before:bg-current')],
-    ['名义总敞口', formatMoney(account.grossNotional)],
-    ['净敞口', formatSignedMoney(account.netNotional), changeColor(account.netNotional)],
-  ] : []
 
   return (
     <div className="min-h-dvh bg-bg-canvas">
@@ -69,54 +70,42 @@ export function PortfolioView() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl space-y-5 px-3 py-5 sm:px-7 sm:py-7">
+        <main className="mx-auto max-w-6xl px-3 py-5 sm:px-7 sm:py-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-3xl">
               {mode === 'paper' ? '模拟盘总览' : '实盘总览'}
             </h1>
-            {data && data.accounts.length > 1 && (
-              <select aria-label="选择账户" className="min-h-11 max-w-full rounded-lg border border-border-subtle bg-bg-surface px-3 text-sm"
-                value={data.selectedAccountId ?? ''}
-                onChange={(event) => void navigate({ search: { ...search, account_id: event.target.value } })}>
-                {!account && <option value="" disabled>选择账户</option>}
-                {data.accounts.map((item) => <option key={item.accountId} value={item.accountId}>{item.name}</option>)}
-              </select>
-            )}
             {account && <time className={cn('text-xs', account.stale ? 'text-error' : 'text-text-muted')}>
               {account.stale ? '数据延迟 · ' : ''}截至 {formatBeijingTime(account.sampledAt)}
             </time>}
           </div>
+          {data && <div className="mt-3"><AccountTabs accounts={data.accounts} selectedId={data.selectedAccountId} mode={mode} /></div>}
+
           {overview.isError && (
-            <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-surface p-4 text-sm">
+            <div role="alert" className="mt-5 flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-surface p-4 text-sm">
               组合数据暂时不可用。
               <Button variant="outline" onClick={() => void overview.refetch()}>重试</Button>
             </div>
           )}
           {overview.isPending && <p role="status" className="py-16 text-center text-sm text-text-muted">正在加载组合…</p>}
           {data && !account && (
-            <p className="rounded-xl border border-border-subtle bg-bg-surface py-16 text-center text-sm text-text-muted">
+            <p className="mt-5 rounded-xl border border-border-subtle bg-bg-surface py-16 text-center text-sm text-text-muted">
               {mode === 'live' ? '暂无实盘数据' : '暂无模拟盘数据'}
             </p>
           )}
+
           {data && account && (
-            <>
+            <div className="mt-5 space-y-5">
               <section aria-label="账户净值" className="rounded-xl border border-border-subtle bg-bg-surface">
-                <div className="grid items-center gap-5 border-b border-border-subtle p-4 sm:p-6 xl:grid-cols-[1fr_2fr]">
+                <div className="grid gap-5 border-b border-border-subtle p-4 sm:p-6 xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
                   <div>
                     <p className="text-sm text-text-muted">{account.name}</p>
-                    <p className="mt-2 font-serif text-3xl font-medium tabular-nums sm:text-4xl">
+                    <p className="mt-2 font-serif text-4xl font-medium tabular-nums sm:text-[44px]">
                       {formatMoney(account.equity)} <span className="font-mono text-sm text-text-muted">{account.currency}</span>
                     </p>
                     <p className="mt-2 text-xs text-text-muted">峰值 {formatMoney(account.peakEquity)}</p>
                   </div>
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
-                    {metrics.map(([label, value, color]) => (
-                      <div key={label}>
-                        <dt className="text-xs text-text-muted">{label}</dt>
-                        <dd className={cn('mt-1 font-mono text-sm tabular-nums sm:text-base', color)}>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <AccountMetrics account={account} />
                 </div>
                 <div className="p-4 sm:p-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -139,30 +128,22 @@ export function PortfolioView() {
                       ))}
                     </div>
                   </div>
-                  {curve.length >= 2 ? <EquityChart points={curve} theme={theme} onHover={setHovered} />
-                    : <p className="py-12 text-center text-sm text-text-muted">该时段暂无连续净值</p>}
+                  {curve.length >= 2 ? (
+                    <>
+                      <EquityChart points={curve} theme={theme} onHover={setHovered} peak={account.peakEquity} />
+                      <DrawdownChart points={curve} peak={account.peakEquity} active={point} />
+                    </>
+                  ) : <p className="py-12 text-center text-sm text-text-muted">该时段暂无连续净值</p>}
                 </div>
               </section>
 
-              {data.strategies.map((strategy) => (
-                <Link key={strategy.strategyId} to="/portfolio/$strategyId" params={{ strategyId: strategy.strategyId }}
-                  className="flex items-center gap-3 rounded-xl border border-border-subtle bg-bg-surface p-4 hover:border-accent sm:p-6">
-                  <div className="flex flex-1 flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <h2 className="font-serif text-lg font-medium">{strategy.name}</h2>
-                      <p className="mt-1 text-xs text-text-muted">{strategy.symbols.length} 个合约</p>
-                    </div>
-                    <dl className="flex flex-wrap gap-x-6 gap-y-3 text-xs sm:gap-x-10">
-                      <div><dt className="text-text-muted">当前资金</dt><dd className="mt-1 font-mono text-sm">{formatMoney(strategy.allocatedCapital)}</dd></div>
-                      <div><dt className="text-text-muted">运行收益</dt><dd className={cn('mt-1 font-mono text-sm', signalBadge(strategy.periodReturn))}>{formatSignedPercent(strategy.periodReturn)}</dd></div>
-                      <div><dt className="text-text-muted">策略容量</dt><dd className="mt-1 text-sm">{strategy.capacityVerifiedUsd == null ? '未测定' : formatMoney(strategy.capacityVerifiedUsd)}</dd></div>
-                    </dl>
-                  </div>
-                  <ChevronRight size={18} className="shrink-0 text-accent" />
-                </Link>
-              ))}
-              <Positions positions={data.positions} title="当前持仓" currency={account.currency} />
-            </>
+              <div className="grid items-start gap-5 lg:grid-cols-2">
+                <StrategyEntry strategies={data.strategies} />
+                <ExposureCard account={account} positions={data.positions} strategies={data.strategies} />
+              </div>
+
+              <Positions positions={data.positions} title="当前持仓" currency={account.currency} equity={account.equity ?? null} />
+            </div>
           )}
         </main>
       </div>

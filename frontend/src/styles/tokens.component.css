@@ -5,4 +5,23 @@
   --workspace-content-width: 1600px;
   --kline-height: 560px;
   --kline-height-mobile: 430px;
+  --leg-1: #44785a;
+  --leg-2: #5b7fa6;
+  --leg-3: #b7791f;
+  --leg-4: #8a6a9c;
+  --leg-5: #3f8f8a;
+  --leg-6: #b06a7a;
+  --leg-7: #7d7f6a;
+  --leg-8: #b0694a;
+}
+
+.dark {
+  --leg-1: #7fc8a0;
+  --leg-2: #91b0ff;
+  --leg-3: #f0b45b;
+  --leg-4: #b39ce4;
+  --leg-5: #5fd0c8;
+  --leg-6: #f19bb0;
+  --leg-7: #b8bca6;
+  --leg-8: #e8a07e;
 }

@@ -27,6 +27,14 @@
   --color-border-subtle: var(--border-subtle);
   --color-accent: var(--accent-primary);
   --color-error: var(--accent-error);
+  --color-leg-1: var(--leg-1);
+  --color-leg-2: var(--leg-2);
+  --color-leg-3: var(--leg-3);
+  --color-leg-4: var(--leg-4);
+  --color-leg-5: var(--leg-5);
+  --color-leg-6: var(--leg-6);
+  --color-leg-7: var(--leg-7);
+  --color-leg-8: var(--leg-8);
   --font-sans: var(--font-ui);
   --font-serif: var(--font-display);
   --font-mono: var(--font-code);

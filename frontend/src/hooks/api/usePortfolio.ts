@@ -111,8 +111,12 @@ const strategyDetailSchema = z.object({
   history: strategyHistorySchema.nullable(),
 })
 
+export type AccountSummary = z.infer<typeof accountSummarySchema>
 export type EquityPoint = z.infer<typeof equityPointSchema>
 export type PositionItem = z.infer<typeof positionItemSchema>
+export type PositionDriver = PositionItem['drivers'][number]
+export type StrategySummary = z.infer<typeof strategySummarySchema>
+export type StrategyHistory = z.infer<typeof strategyHistorySchema>
 export type StrategyDetail = z.infer<typeof strategyDetailSchema>
 
 export function usePortfolioOverview(mode: PortfolioMode, accountId?: string) {
