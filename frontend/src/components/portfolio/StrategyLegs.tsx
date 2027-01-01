@@ -14,15 +14,16 @@ interface Props {
   children: readonly StrategySummary[]
   positions: readonly PositionItem[]
   equity: number | null
+  className?: string
 }
 
-export function StrategyLegs({ children, positions, equity }: Props) {
+export function StrategyLegs({ children, positions, equity, className }: Props) {
   const weights = formatNormalizedWeights(children.map((child) => child.budgetWeight))
   const totalWeight = children.reduce((total, child) => total + (child.budgetWeight ?? 0), 0)
   const share = (child: StrategySummary) => (totalWeight > 0 ? (child.budgetWeight ?? 0) / totalWeight * 100 : 0)
 
   return (
-    <section className="rounded-xl border border-border-subtle bg-bg-surface p-4 sm:p-6">
+    <section className={className ?? 'rounded-xl border border-border-subtle bg-bg-surface p-4 sm:p-6'}>
       <h2 className="font-serif text-lg font-medium">子策略权重</h2>
       <svg viewBox="0 0 100 1" preserveAspectRatio="none" className="mt-4 block h-1 w-full" aria-hidden="true">
         {children.map((child, index) => (
@@ -83,7 +84,7 @@ function LegPositions({ legId, positions, equity }: { legId: string; positions: 
       </span>
     )))
   if (entries.length === 0) {
-    return <span className="text-[11px] text-text-muted">当前无持仓由该策略驱动</span>
+    return <span className="text-xs text-text-muted">—</span>
   }
   return (
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">{entries}</div>

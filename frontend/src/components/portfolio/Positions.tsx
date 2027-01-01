@@ -19,10 +19,10 @@ interface Props {
   currency: string
   equity: number | null
   activeStrategyId?: string
-  legColors?: ReadonlyMap<string, string>
+  legColors: ReadonlyMap<string, string>
 }
 
-const columns = '@min-[46rem]:grid-cols-[7rem_minmax(0,1fr)_repeat(5,auto)]'
+const columns = 'gap-x-3 @min-[46rem]:grid-cols-[minmax(9rem,1.25fr)_repeat(5,minmax(0,1fr))]'
 const cell = 'min-w-0 @min-[46rem]:text-right'
 const label = 'text-text-muted @min-[46rem]:sr-only'
 
@@ -32,9 +32,8 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
     <section className="@container">
       <h2 className="font-serif text-lg font-medium">{title}</h2>
       <div className="mt-3 overflow-hidden rounded-xl border border-border-subtle bg-bg-surface">
-        <div className={cn(columns, 'hidden gap-x-4 border-b border-border-subtle px-4 py-3 text-xs text-text-muted @min-[46rem]:grid')}>
+        <div className={cn(columns, 'hidden border-b border-border-subtle px-4 py-3 text-xs text-text-muted @min-[46rem]:grid')}>
           <span>合约</span>
-          <span>策略</span>
           <span className="text-right">数量</span>
           <span className="text-right">均价</span>
           <span className="text-right">当前价</span>
@@ -49,39 +48,16 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
               const reference = referencePrice(position)
               const isLong = position.notional >= 0
               return (
-                <li key={`${position.symbol}-${index}`}>
-                  <dl className={cn(columns, 'grid grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-3.5 text-xs @min-[46rem]:py-3')}>
+                <li key={`${position.symbol}-${index}`} className="px-4 py-3.5 text-xs @min-[46rem]:py-3">
+                  <dl className={cn(columns, 'grid grid-cols-2 items-baseline gap-y-3')}>
                     <div className="min-w-0">
                       <dt className={label}>合约</dt>
-                      <dd className="flex items-center gap-1.5">
-                        <span className={cn('h-3.5 w-0.5 shrink-0', isLong ? 'bg-positive' : 'bg-negative')} aria-hidden="true" />
+                      <dd className="flex items-baseline gap-2">
+                        <span className={cn('h-3.5 w-0.5 shrink-0 self-center', isLong ? 'bg-positive' : 'bg-negative')} aria-hidden="true" />
                         <span className="truncate font-mono text-sm font-semibold">{position.symbol}</span>
                         <span className={cn('shrink-0 text-[11px] font-medium', isLong ? 'text-positive' : 'text-negative')}>
                           {isLong ? '多' : '空'}
                         </span>
-                      </dd>
-                    </div>
-                    <div
-                      className={cn(
-                        'col-span-2 min-w-0 @min-[46rem]:col-span-1',
-                        position.drivers.length === 0 && 'hidden @min-[46rem]:block',
-                      )}
-                    >
-                      <dt className={label}>策略</dt>
-                      <dd className="space-y-1 @min-[46rem]:max-w-60">
-                        {position.drivers.length === 0 ? (
-                          <span className="text-text-muted">—</span>
-                        ) : (
-                          position.drivers.map((driver) => (
-                            <DriverRow
-                              key={driver.strategyId}
-                              driver={driver}
-                              equity={equity}
-                              active={driver.strategyId === activeStrategyId}
-                              color={legColors?.get(driver.strategyId)}
-                            />
-                          ))
-                        )}
                       </dd>
                     </div>
                     <div className={cell}>
@@ -113,6 +89,19 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
                       </dd>
                     </div>
                   </dl>
+                  {position.drivers.length > 0 && (
+                    <ul aria-label="策略明细" className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 @min-[46rem]:pl-2.5">
+                      {position.drivers.map((driver) => (
+                        <DriverRow
+                          key={driver.strategyId}
+                          driver={driver}
+                          equity={equity}
+                          active={driver.strategyId === activeStrategyId}
+                          color={legColors.get(driver.strategyId)}
+                        />
+                      ))}
+                    </ul>
+                  )}
                 </li>
               )
             })}
@@ -141,30 +130,20 @@ function DriverRow({ driver, equity, active, color }: {
   active: boolean
   color?: string
 }) {
-  const content = (
-    <>
-      <span className={cn(
-        'min-w-0 wrap-anywhere underline-offset-4 group-hover:text-text-primary group-hover:underline',
-        active ? 'font-medium text-text-primary' : 'text-text-secondary',
-      )}>
-        {color && <span className={cn('mr-1.5 inline-block size-1.5 rounded-full align-middle', color)} aria-hidden="true" />}
-        {driver.name}
-      </span>
-      <DriverValue driver={driver} equity={equity} />
-    </>
-  )
-  const row = 'items-baseline justify-between gap-3 text-xs leading-snug'
+  const name = cn('wrap-anywhere', active ? 'font-medium text-text-primary' : 'text-text-secondary')
   return (
-    <>
+    <li className="flex max-w-full items-baseline gap-1.5">
+      {color && <span className={cn('size-1.5 shrink-0 self-center rounded-full', color)} aria-hidden="true" />}
       <Link
         to="/portfolio/$strategyId"
         params={{ strategyId: driver.strategyId }}
-        className={cn(row, 'group hidden min-w-11 @min-[46rem]:flex pointer-coarse:min-h-11')}
+        className={cn(name, 'hidden min-w-11 items-center underline-offset-4 hover:text-text-primary hover:underline @min-[46rem]:flex pointer-coarse:min-h-11')}
       >
-        {content}
+        {driver.name}
       </Link>
-      <span className={cn(row, 'flex @min-[46rem]:hidden')}>{content}</span>
-    </>
+      <span className={cn(name, '@min-[46rem]:hidden')}>{driver.name}</span>
+      <DriverValue driver={driver} equity={equity} />
+    </li>
   )
 }
 

@@ -92,6 +92,7 @@ const strategySummarySchema = z.object({
   actualNotional: z.number().nullable(),
   periodReturn: z.number().nullable(),
   capacityVerifiedUsd: z.number().nullable(),
+  history: strategyHistorySchema.nullable(),
 })
 
 const overviewSchema = z.object({

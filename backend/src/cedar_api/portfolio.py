@@ -222,6 +222,7 @@ class StrategySummary(PortfolioRow):
     actualNotional: float | None
     periodReturn: float | None
     capacityVerifiedUsd: float | None
+    history: StrategyHistory | None = Field(default=None, validation_alias="history_json")
 
 
 class PortfolioOverviewResponse(BaseModel):
@@ -294,7 +295,7 @@ class PortfolioService:
                     equityCurve=[],
                 )
             await cursor.execute(
-                "SELECT * FROM portfolio_strategies WHERE account_id = %s AND parent_id IS NULL "
+                "SELECT * FROM portfolio_strategies WHERE account_id = %s "
                 "ORDER BY sort_order, strategy_id",
                 (account_id,),
             )
@@ -345,5 +346,5 @@ class PortfolioService:
                     if pos.symbol in strategy.symbols
                     or any(driver.strategyId == strategy_id for driver in pos.drivers)
                 ],
-                history=row["history_json"],
+                history=strategy.history,
             )

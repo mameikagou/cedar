@@ -18,7 +18,7 @@ import {
   totalNotional,
   unrealizedPnlTotal,
 } from '../src/lib/portfolio'
-import type { EquityPoint, PositionItem, StrategySummary } from '../src/hooks/api/usePortfolio'
+import type { EquityPoint, PositionItem } from '../src/hooks/api/usePortfolio'
 
 const positions: PositionItem[] = [
   {
@@ -73,12 +73,22 @@ describe('portfolio helpers', () => {
     expect(leverageRatio(4597.37, 0)).toBeNull()
     expect(formatLeverage(0.9185)).toBe('0.92×')
     expect(formatLeverage(null)).toBe('—')
-    expect(leverageCap([{ targetNotional: 12513.55 } as StrategySummary], 5005.42)).toBeCloseTo(2.5, 2)
-    expect(leverageCap([{ targetNotional: 0 } as StrategySummary], 5005.42)).toBeNull()
+    expect(leverageCap([{ parentId: null, targetNotional: 12513.55 }], 5005.42)).toBeCloseTo(2.5, 2)
+    expect(leverageCap([{ parentId: null, targetNotional: 0 }], 5005.42)).toBeNull()
     expect(netBiasLabel(1396.13, 5005.42)).toBe('偏多 28%')
     expect(netBiasLabel(-1396.13, 5005.42)).toBe('偏空 28%')
     expect(netBiasLabel(0, 5005.42)).toBe('中性')
     expect(netBiasLabel(1396.13, null)).toBeNull()
+  })
+
+  test('counts only top-level strategies toward the leverage cap', () => {
+    const strategies = [
+      { parentId: null, targetNotional: 10000 },
+      { parentId: 'parent', targetNotional: 6000 },
+      { parentId: 'parent', targetNotional: 4000 },
+      { parentId: null, targetNotional: 2500 },
+    ]
+    expect(leverageCap(strategies, 5000)).toBe(2.5)
   })
 
   test('splits long and short exposure and totals unrealized pnl', () => {

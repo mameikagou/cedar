@@ -105,9 +105,12 @@ export function leverageRatio(grossNotional: number | null, equity: number | nul
   return grossNotional / equity
 }
 
-export function leverageCap(strategies: readonly StrategySummary[], equity: number | null): number | null {
+export function leverageCap(
+  strategies: readonly Pick<StrategySummary, 'parentId' | 'targetNotional'>[],
+  equity: number | null,
+): number | null {
   if (equity == null || !(equity > 0)) return null
-  const cap = strategies.reduce((total, item) => total + (item.targetNotional ?? 0), 0)
+  const cap = strategies.reduce((total, item) => item.parentId == null ? total + (item.targetNotional ?? 0) : total, 0)
   return cap > 0 ? cap / equity : null
 }
 
@@ -170,3 +173,10 @@ export const LEG_DOT_CLASSES = [
 export const LEG_FILL_CLASSES = [
   'fill-leg-1', 'fill-leg-2', 'fill-leg-3', 'fill-leg-4', 'fill-leg-5', 'fill-leg-6', 'fill-leg-7', 'fill-leg-8',
 ]
+
+export function legColorsFor(children: readonly StrategySummary[]) {
+  return new Map(children.map((child, index) => [
+    child.strategyId,
+    LEG_DOT_CLASSES[index % LEG_DOT_CLASSES.length],
+  ]))
+}

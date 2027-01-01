@@ -1,8 +1,11 @@
+import { StrategyLegs } from '@/components/portfolio/StrategyLegs'
 import {
+  changeColor,
   formatLeverage,
   formatMoney,
   formatPercent,
   formatSignedMoney,
+  formatSignedPercent,
   leverageCap,
   leverageRatio,
   longShortSplit,
@@ -13,24 +16,54 @@ import { cn } from '@/lib/utils'
 interface Props {
   account: AccountSummary
   positions: readonly PositionItem[]
-  strategies: readonly StrategySummary[]
+  topStrategies: readonly StrategySummary[]
+  activeStrategy?: StrategySummary
+  childStrategies: readonly StrategySummary[]
+  onSelect: (strategyId: string) => void
 }
 
-export function ExposureCard({ account, positions, strategies }: Props) {
+export function ExposureCard({ account, positions, topStrategies, activeStrategy, childStrategies, onSelect }: Props) {
+  if (!activeStrategy && !positions.length) return null
   const { long, short } = longShortSplit(positions)
   const gross = long + short
   const longShare = gross > 0 ? long / gross * 100 : 0
   const leverage = leverageRatio(account.grossNotional, account.equity)
-  const cap = leverageCap(strategies, account.equity)
-  const rows = [...positions].sort((a, b) => Math.abs(b.notional) - Math.abs(a.notional))
-  const maxAbs = rows.length ? Math.abs(rows[0].notional) : 0
+  const cap = leverageCap(topStrategies, account.equity)
+  const maxAbs = Math.max(0, ...positions.map((position) => Math.abs(position.notional)))
 
   return (
     <section className="rounded-xl border border-border-subtle bg-bg-surface p-4 sm:p-6">
-      <h2 className="font-serif text-lg font-medium">持仓结构</h2>
-      {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-text-muted">暂无持仓</p>
-      ) : (
+      {topStrategies.length > 1 && (
+        <div role="group" aria-label="策略切换" className="mb-4 flex gap-6 overflow-x-auto border-b border-border-subtle">
+          {topStrategies.map((strategy) => (
+            <button
+              key={strategy.strategyId}
+              type="button"
+              aria-pressed={strategy === activeStrategy}
+              onClick={() => onSelect(strategy.strategyId)}
+              className={cn(
+                'min-h-11 min-w-11 shrink-0 border-b-2 px-1 text-sm',
+                strategy === activeStrategy ? 'border-accent font-medium text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary',
+              )}
+            >
+              {strategy.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2">
+        <h2 className="wrap-anywhere font-serif text-lg font-medium">{activeStrategy?.name ?? '持仓结构'}</h2>
+        {activeStrategy && (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-text-muted">
+            <span>{activeStrategy.symbols.length} 个合约</span>
+            <span>· 运行收益 <span className={cn('font-mono tabular-nums', changeColor(activeStrategy.periodReturn))}>
+              {formatSignedPercent(activeStrategy.periodReturn)}
+            </span></span>
+            <span>· 策略容量 {activeStrategy.capacityVerifiedUsd == null ? '未测定' : formatMoney(activeStrategy.capacityVerifiedUsd, 'USD', 0)}</span>
+          </div>
+        )}
+      </div>
+      {positions.length > 0 && (
         <>
           <svg viewBox="0 0 100 1" preserveAspectRatio="none" className="mt-4 block h-1.5 w-full" aria-hidden="true">
             <rect x="0" y="0" width={longShare} height="1" className="fill-positive" />
@@ -60,8 +93,8 @@ export function ExposureCard({ account, positions, strategies }: Props) {
             </div>
           )}
 
-          <ul className="mt-5 space-y-2.5">
-            {rows.map((row, index) => {
+          <ul aria-label="持仓结构" className="mt-5 grid gap-x-10 gap-y-2.5 md:grid-cols-2">
+            {positions.map((row, index) => {
               const width = maxAbs > 0 ? Math.abs(row.notional) / maxAbs * 50 : 0
               return (
                 <li
@@ -89,6 +122,14 @@ export function ExposureCard({ account, positions, strategies }: Props) {
             })}
           </ul>
         </>
+      )}
+      {childStrategies.length > 0 && (
+        <StrategyLegs
+          className="mt-5 border-t border-border-subtle pt-5"
+          children={childStrategies}
+          positions={positions}
+          equity={account.equity}
+        />
       )}
     </section>
   )

@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Moon, RefreshCw, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,12 +8,12 @@ import { StrategyLegs } from '@/components/portfolio/StrategyLegs'
 import { useTheme } from '@/hooks/interaction/useTheme'
 import type { StrategyDetail } from '@/hooks/api/usePortfolio'
 import {
-  LEG_DOT_CLASSES,
   changeColor,
   formatBeijingTime,
   formatMoney,
   formatPercent,
   formatSignedPercent,
+  legColorsFor,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
 
@@ -30,29 +29,19 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
   const { theme, toggle } = useTheme()
   const strategy = data?.strategy
   const parent = strategy?.parentId
-  const legColors = useMemo(
-    () => new Map((data?.children ?? []).map((child, index) => [
-      child.strategyId,
-      LEG_DOT_CLASSES[index % LEG_DOT_CLASSES.length],
-    ])),
-    [data?.children],
-  )
-  const backClass = 'flex min-h-11 items-center gap-2 text-sm text-text-secondary hover:text-accent'
 
   return (
     <div className="min-h-dvh bg-bg-canvas">
       <WorkspaceSidebar />
       <div className="min-w-0 lg:ml-(--workspace-sidebar-width)">
         <header className="flex min-h-16 items-center justify-between gap-2 border-b border-border-subtle bg-bg-surface px-4 sm:px-7">
-          {parent ? (
-            <Link to="/portfolio/$strategyId" params={{ strategyId: parent }} className={backClass}>
-              <ArrowLeft size={18} />返回组合
-            </Link>
-          ) : (
-            <Link to="/" search={{ mode: strategy?.mode === 'live' ? 'live' : undefined, account_id: strategy?.accountId }} className={backClass}>
-              <ArrowLeft size={18} />返回总览
-            </Link>
-          )}
+          <Link
+            to="/"
+            search={{ mode: strategy?.mode === 'live' ? 'live' : undefined, account_id: strategy?.accountId }}
+            className="flex min-h-11 items-center gap-2 text-sm text-text-secondary hover:text-accent"
+          >
+            <ArrowLeft size={18} />返回总览
+          </Link>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'light' ? '切换深色模式' : '切换浅色模式'}>
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
@@ -114,7 +103,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                 currency={data.account.currency}
                 equity={data.account.equity ?? null}
                 activeStrategyId={parent ? strategy.strategyId : undefined}
-                legColors={legColors}
+                legColors={legColorsFor(data.children)}
                 title={parent ? '组合中相关合约的持仓' : '组合持仓'}
               />
             </>

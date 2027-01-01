@@ -9,7 +9,7 @@ import { AccountMetrics } from '@/components/portfolio/AccountMetrics'
 import { AccountTabs } from '@/components/portfolio/AccountTabs'
 import { ExposureCard } from '@/components/portfolio/ExposureCard'
 import { Positions } from '@/components/portfolio/Positions'
-import { StrategyEntry } from '@/components/portfolio/StrategyEntry'
+import { StrategyHistory } from '@/components/portfolio/StrategyHistory'
 import { useTheme } from '@/hooks/interaction/useTheme'
 import { usePortfolioOverview, type EquityPoint } from '@/hooks/api/usePortfolio'
 import {
@@ -20,6 +20,7 @@ import {
   formatMoney,
   formatSignedMoney,
   formatSignedPercent,
+  legColorsFor,
   type EquityRange,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,10 @@ export function PortfolioView() {
   const overview = usePortfolioOverview(mode, search.account_id)
   const { data } = overview
   const account = data?.accounts.find((item) => item.accountId === data.selectedAccountId)
+  const [strategyId, setStrategyId] = useState<string>()
+  const topStrategies = data?.strategies.filter((strategy) => strategy.parentId == null) ?? []
+  const activeStrategy = topStrategies.find((strategy) => strategy.strategyId === strategyId) ?? topStrategies[0]
+  const childStrategies = data?.strategies.filter((strategy) => strategy.parentId === activeStrategy?.strategyId) ?? []
   const [range, setRange] = useState<EquityRange>('all')
   const [hovered, setHovered] = useState<EquityPoint>()
   const curve = useMemo(
@@ -51,12 +56,12 @@ export function PortfolioView() {
           </Link>
           <span className="hidden text-sm text-text-secondary lg:block">组合监控</span>
           <div className="flex items-center gap-1">
-            <nav aria-label="账户类型" className="flex rounded-full border border-border-subtle bg-bg-canvas p-0.5">
+            <nav aria-label="账户类型" className="flex gap-2">
               {(['paper', 'live'] as const).map((item) => (
                 <Link key={item} to="/" search={item === 'live' ? { mode: item } : {}}
                   activeOptions={{ exact: true }}
-                  className={cn('flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-xs font-medium',
-                    mode === item ? 'bg-accent text-text-inverse' : 'text-text-muted hover:text-text-primary')}>
+                  className={cn('flex min-h-11 min-w-11 items-center justify-center border-b-2 px-2 text-xs font-medium',
+                    mode === item ? 'border-accent text-text-primary' : 'border-transparent text-text-muted hover:text-text-primary')}>
                   {item === 'paper' ? '模拟盘' : '实盘'}
                 </Link>
               ))}
@@ -141,12 +146,22 @@ export function PortfolioView() {
                 </div>
               </section>
 
-              <div className="grid items-start gap-5 lg:grid-cols-2">
-                <StrategyEntry strategies={data.strategies} />
-                <ExposureCard account={account} positions={data.positions} strategies={data.strategies} />
-              </div>
-
-              <Positions positions={data.positions} title="当前持仓" currency={account.currency} equity={account.equity ?? null} />
+              <ExposureCard
+                account={account}
+                positions={data.positions}
+                topStrategies={topStrategies}
+                activeStrategy={activeStrategy}
+                childStrategies={childStrategies}
+                onSelect={setStrategyId}
+              />
+              <Positions
+                positions={data.positions}
+                title="当前持仓"
+                currency={account.currency}
+                equity={account.equity}
+                legColors={legColorsFor(childStrategies)}
+              />
+              {activeStrategy?.history && <StrategyHistory history={activeStrategy.history} />}
             </div>
           )}
         </main>

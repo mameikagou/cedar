@@ -125,8 +125,11 @@ class PortfolioPool:
         else:
             assert "WHERE account_id = %s" in query
             if "FROM portfolio_strategies" in query:
-                parent = params[1] if len(params) == 2 else None
-                rows = [row for row in self.strategies if row["parent_id"] == parent]
+                rows = self.strategies
+                if "AND parent_id = %s" in query:
+                    rows = [row for row in rows if row["parent_id"] == params[1]]
+                elif "AND parent_id IS NULL" in query:
+                    rows = [row for row in rows if row["parent_id"] is None]
             elif "FROM portfolio_positions" in query:
                 rows = self.positions
             else:
@@ -197,7 +200,7 @@ def portfolio_client(monkeypatch):
     }
     pool.strategies = [
         parent,
-        dict(parent, strategy_id="child", parent_id="parent"),
+        dict(parent, strategy_id="child", parent_id="parent", history_json=None),
         dict(parent, account_id="b", strategy_id="other", currency="USD"),
     ]
     position = {
@@ -228,6 +231,12 @@ def test_portfolio_overview(portfolio_client):
     assert [row["stale"] for row in paper["accounts"]] == [False, False, True]
     assert paper["accounts"][1]["retPrimary"] is None
     assert paper["equityCurve"][0]["equity"] == 100
+    parent, child = paper["strategies"]
+    assert parent["strategyId"] == "parent" and parent["parentId"] is None
+    assert parent["history"]["cagr"] == 0.1
+    assert parent["history"]["yearly"][0]["year"] == 2025
+    assert child["strategyId"] == "child" and child["parentId"] == parent["strategyId"]
+    assert child["history"] is None
     assert paper["positions"][0]["markPrice"] is None
     assert paper["positions"][0]["drivers"][0]["weight"] == -0.248
     pool.accounts[2]["sampled_at"] = datetime.now(UTC)
