@@ -102,11 +102,7 @@ export function StrategyDetailView({ data, loading, refreshing, error, onRefresh
                     </>
                   )}
                 </dl>
-                <div className="mt-5 flex flex-wrap gap-1.5">
-                  {strategy.symbols.map((symbol) => (
-                    <span key={symbol} className="rounded-md bg-bg-canvas px-2 py-1 font-mono text-xs text-text-secondary">{symbol}</span>
-                  ))}
-                </div>
+                <p className="mt-4 font-mono text-xs leading-relaxed text-text-muted">{strategy.symbols.join(' · ')}</p>
               </section>
 
               {data.history && <StrategyHistory history={data.history} />}

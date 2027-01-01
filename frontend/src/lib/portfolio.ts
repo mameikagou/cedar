@@ -95,16 +95,6 @@ export function changeColor(value: number | null | undefined) {
   return value > 0 ? 'text-positive' : 'text-negative'
 }
 
-export function signalBadge(value: number | string | null) {
-  const base = 'inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 font-semibold'
-  if (value === 'DE_RISK_HALF') return base + ' border-border-warning-soft bg-bg-warning-soft text-warning'
-  if (!value) return base + ' border-border-subtle text-text-muted'
-  if (value === 'NORMAL' || (typeof value === 'number' && value > 0)) {
-    return base + ' border-border-positive-soft bg-bg-positive-soft text-positive'
-  }
-  return base + ' border-border-negative-soft bg-bg-negative-soft text-negative'
-}
-
 export function formatLeverage(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return `${value.toFixed(2)}×`

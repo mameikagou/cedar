@@ -14,12 +14,12 @@ import { useTheme } from '@/hooks/interaction/useTheme'
 import { usePortfolioOverview, type EquityPoint } from '@/hooks/api/usePortfolio'
 import {
   EQUITY_RANGES,
+  changeColor,
   filterCurveByRange,
   formatBeijingTime,
   formatMoney,
   formatSignedMoney,
   formatSignedPercent,
-  signalBadge,
   type EquityRange,
 } from '@/lib/portfolio'
 import { cn } from '@/lib/utils'
@@ -114,7 +114,11 @@ export function PortfolioView() {
                       {point && <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
                         <span className="text-text-muted">{formatBeijingTime(point.ts)}</span>
                         <span>{formatMoney(point.equity)}</span>
-                        {delta != null && <span className={signalBadge(delta)}>{formatSignedMoney(delta)} ({formatSignedPercent(delta / start)})</span>}
+                        {delta != null && (
+                          <span className={cn('font-mono font-medium tabular-nums', changeColor(delta))}>
+                            {formatSignedMoney(delta)} ({formatSignedPercent(delta / start)})
+                          </span>
+                        )}
                       </p>}
                     </div>
                     <div className="flex rounded-lg bg-bg-canvas p-1">

@@ -6,7 +6,6 @@ import {
   formatSignedMoney,
   formatSignedPercent,
   referencePrice,
-  signalBadge,
   signedWeight,
   totalNotional,
   unrealizedPnlTotal,
@@ -51,19 +50,15 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
               const isLong = position.notional >= 0
               return (
                 <li key={`${position.symbol}-${index}`}>
-                  <dl className={cn(columns, 'grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 text-xs @min-[46rem]:py-3')}>
+                  <dl className={cn(columns, 'grid grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-3.5 text-xs @min-[46rem]:py-3')}>
                     <div className="min-w-0">
                       <dt className={label}>合约</dt>
-                      <dd className="flex items-center gap-1.5 font-mono text-sm font-semibold">
-                        <span
-                          className={cn(
-                            'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]',
-                            isLong ? 'bg-bg-positive-soft text-positive' : 'bg-bg-negative-soft text-negative',
-                          )}
-                        >
+                      <dd className="flex items-center gap-1.5">
+                        <span className={cn('h-3.5 w-0.5 shrink-0', isLong ? 'bg-positive' : 'bg-negative')} aria-hidden="true" />
+                        <span className="truncate font-mono text-sm font-semibold">{position.symbol}</span>
+                        <span className={cn('shrink-0 text-[11px] font-medium', isLong ? 'text-positive' : 'text-negative')}>
                           {isLong ? '多' : '空'}
                         </span>
-                        <span className="truncate">{position.symbol}</span>
                       </dd>
                     </div>
                     <div
@@ -73,12 +68,12 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
                       )}
                     >
                       <dt className={label}>策略</dt>
-                      <dd className="flex flex-wrap items-center gap-1.5">
+                      <dd className="space-y-1 @min-[46rem]:max-w-60">
                         {position.drivers.length === 0 ? (
                           <span className="text-text-muted">—</span>
                         ) : (
                           position.drivers.map((driver) => (
-                            <DriverChip
+                            <DriverRow
                               key={driver.strategyId}
                               driver={driver}
                               equity={equity}
@@ -140,36 +135,46 @@ export function Positions({ positions, title, currency, equity, activeStrategyId
   )
 }
 
-function DriverChip({ driver, equity, active, color }: {
+function DriverRow({ driver, equity, active, color }: {
   driver: PositionDriver
   equity: number | null
   active: boolean
   color?: string
 }) {
-  const weight = signedWeight(driver)
-  const amount = driverAmount(driver, equity)
   const content = (
     <>
-      {color && <span className={cn('size-1.5 shrink-0 rounded-full', color)} aria-hidden="true" />}
-      <span className="truncate">{driver.name}</span>
-      <span>{driver.direction === 'short' ? '空' : '多'}</span>
-      <span className="font-mono tabular-nums">
-        {driver.estimated && '约'}
-        {amount == null ? formatSignedPercent(weight, 1) : formatSignedMoney(amount, undefined, 0)}
+      <span className={cn(
+        'min-w-0 wrap-anywhere underline-offset-4 group-hover:text-text-primary group-hover:underline',
+        active ? 'font-medium text-text-primary' : 'text-text-secondary',
+      )}>
+        {color && <span className={cn('mr-1.5 inline-block size-1.5 rounded-full align-middle', color)} aria-hidden="true" />}
+        {driver.name}
       </span>
+      <DriverValue driver={driver} equity={equity} />
     </>
   )
-  const className = cn(signalBadge(weight), 'max-w-full text-[11px]', active && 'ring-2 ring-accent')
+  const row = 'items-baseline justify-between gap-3 text-xs leading-snug'
   return (
     <>
       <Link
         to="/portfolio/$strategyId"
         params={{ strategyId: driver.strategyId }}
-        className={cn(className, 'hidden min-w-11 py-1 @min-[46rem]:flex pointer-coarse:min-h-11')}
+        className={cn(row, 'group hidden min-w-11 @min-[46rem]:flex pointer-coarse:min-h-11')}
       >
         {content}
       </Link>
-      <span className={cn(className, '@min-[46rem]:hidden')}>{content}</span>
+      <span className={cn(row, 'flex @min-[46rem]:hidden')}>{content}</span>
     </>
+  )
+}
+
+export function DriverValue({ driver, equity }: { driver: PositionDriver; equity: number | null }) {
+  const amount = driverAmount(driver, equity)
+  const value = amount ?? signedWeight(driver)
+  return (
+    <span className={cn('whitespace-nowrap font-mono tabular-nums', changeColor(value))}>
+      {driver.estimated && '约'}
+      {amount == null ? formatSignedPercent(value, 1) : formatSignedMoney(amount, undefined, 0)}
+    </span>
   )
 }

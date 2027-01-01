@@ -1,14 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
+import { DriverValue } from '@/components/portfolio/Positions'
 import {
   LEG_DOT_CLASSES,
   LEG_FILL_CLASSES,
-  driverAmount,
   formatMoney,
   formatNormalizedWeights,
-  formatSignedMoney,
-  formatSignedPercent,
-  signedWeight,
 } from '@/lib/portfolio'
 import type { PositionItem, StrategySummary } from '@/hooks/api/usePortfolio'
 import { cn } from '@/lib/utils'
@@ -17,15 +14,6 @@ interface Props {
   children: readonly StrategySummary[]
   positions: readonly PositionItem[]
   equity: number | null
-}
-
-interface Chip {
-  key: string
-  symbol: string
-  direction: string
-  estimated: boolean
-  amount: number | null
-  weight: number
 }
 
 export function StrategyLegs({ children, positions, equity }: Props) {
@@ -73,8 +61,8 @@ export function StrategyLegs({ children, positions, equity }: Props) {
                 )}
                 <span className="mt-1 block text-[11px] text-text-muted">仓位上限 {formatMoney(child.targetNotional, child.currency, 0)}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <LegChips legId={child.strategyId} positions={positions} equity={equity} />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <LegPositions legId={child.strategyId} positions={positions} equity={equity} />
                 <ChevronRight size={15} className="ml-auto shrink-0 text-text-muted" aria-hidden="true" />
               </div>
             </Link>
@@ -85,35 +73,19 @@ export function StrategyLegs({ children, positions, equity }: Props) {
   )
 }
 
-function LegChips({ legId, positions, equity }: { legId: string; positions: readonly PositionItem[]; equity: number | null }) {
-  const chips: Chip[] = positions.flatMap((position) => position.drivers
+function LegPositions({ legId, positions, equity }: { legId: string; positions: readonly PositionItem[]; equity: number | null }) {
+  const entries = positions.flatMap(({ symbol, drivers }) => drivers
     .filter((driver) => driver.strategyId === legId)
-    .map((driver) => ({
-      key: `${position.symbol}-${driver.strategyId}`,
-      symbol: position.symbol,
-      direction: driver.direction === 'short' ? '空' : '多',
-      estimated: driver.estimated,
-      amount: driverAmount(driver, equity),
-      weight: signedWeight(driver),
-    })))
-  if (chips.length === 0) {
+    .map((driver) => (
+      <span key={symbol}>
+        <span className="font-mono text-text-primary">{symbol}</span>{' '}
+        <DriverValue driver={driver} equity={equity} />
+      </span>
+    )))
+  if (entries.length === 0) {
     return <span className="text-[11px] text-text-muted">当前无持仓由该策略驱动</span>
   }
   return (
-    <>
-      {chips.map((chip) => (
-        <span
-          key={chip.key}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle px-2 py-0.5 text-[11px]"
-        >
-          <span className="font-mono">{chip.symbol}</span>
-          <span>{chip.direction}</span>
-          <span className="font-mono tabular-nums">
-            {chip.estimated && '约'}
-            {chip.amount == null ? formatSignedPercent(chip.weight, 1) : formatSignedMoney(chip.amount, undefined, 0)}
-          </span>
-        </span>
-      ))}
-    </>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">{entries}</div>
   )
 }

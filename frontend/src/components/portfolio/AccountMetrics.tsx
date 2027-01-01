@@ -10,7 +10,6 @@ import {
   netBiasLabel,
   riskStateLabel,
   riskStateTone,
-  signalBadge,
 } from '@/lib/portfolio'
 import type { AccountSummary } from '@/hooks/api/usePortfolio'
 import { cn } from '@/lib/utils'
@@ -40,10 +39,11 @@ export function AccountMetrics({ account }: Props) {
       <Metric label="保证金率" value={formatPercent(account.mmr)} />
       <div>
         <dt className="text-xs text-text-muted">风控</dt>
-        <dd className="mt-1.5">
-          <span className={signalBadge(account.riskState)}>{riskStateLabel(account.riskState)}</span>
+        <dd className="mt-1.5 flex items-center gap-1.5 text-base font-medium">
+          <span className={cn('size-1.5 rounded-full', TONE_CLASSES[tone])} aria-hidden="true" />
+          {riskStateLabel(account.riskState)}
         </dd>
-        <dd className="mt-2 flex gap-1" aria-hidden="true">
+        <dd className="mt-1 flex gap-1" aria-hidden="true">
           {RISK_STEPS.map((step) => (
             <span
               key={step.state}
